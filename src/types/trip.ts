@@ -77,13 +77,6 @@ export type Trip = {
     notes: Note[];
 };
 
-export const initialTrip: Trip = {
-    id: Date.now(),
-    meta: initialTripMeta,
-    stops: [],
-    checklist: [],
-    notes: [],
-};
 
 export type TripFilter = "All" | "Planning" | "Ongoing" | "Completed";
 export type TripSort = "Date" | "Name" | "Budget" | "Duration";

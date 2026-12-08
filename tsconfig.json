@@ -16,6 +16,7 @@
       "@utils/*": ["src/utils/*"],
       "@assets/*": ["src/assets/*"]
     },
+    "allowJs": true,
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,

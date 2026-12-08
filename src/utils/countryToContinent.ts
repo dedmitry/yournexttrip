@@ -1,24 +1,16 @@
 /**
- * country-to-continent.js
- *
  * Maps ISO 3166-1 alpha-2 country codes to continent names.
  * Covers all 249 officially assigned codes + key territories.
  *
- * Usage (ESM):
- *   import { getContinent, getCountriesByContinent, CONTINENTS } from './country-to-continent.js';
- *
- * Usage (CommonJS):
- *   const { getContinent } = require('./country-to-continent.js');
- *
- * Usage (browser global via <script>):
- *   CountryContinent.getContinent('JP') // → 'Asia'
+ * Usage:
+ *   import { getContinent, getCountriesByContinent, CONTINENTS } from "@utils/countryToContinent";
  */
 
 // ---------------------------------------------------------------------------
 // Core map  (ISO 3166-1 alpha-2 → continent)
 // ---------------------------------------------------------------------------
 
-const COUNTRY_TO_CONTINENT = {
+const COUNTRY_TO_CONTINENT: Record<string, string> = {
   // Africa (58)
   DZ: "Africa", AO: "Africa", BJ: "Africa", BW: "Africa", BF: "Africa",
   BI: "Africa", CV: "Africa", CM: "Africa", CF: "Africa", TD: "Africa",
@@ -89,11 +81,11 @@ const COUNTRY_TO_CONTINENT = {
   NU: "Oceania", NF: "Oceania", MP: "Oceania", PW: "Oceania",
   PG: "Oceania", PN: "Oceania", WS: "Oceania", SB: "Oceania",
   TK: "Oceania", TO: "Oceania", TV: "Oceania", UM: "Oceania",
-  VU: "Oceania", WF: "Oceania", CK: "Oceania",
+  VU: "Oceania", WF: "Oceania",
 
   // Antarctica (6)
   AQ: "Antarctica", BV: "Antarctica", HM: "Antarctica",
-  TF: "Antarctica", GS: "Antarctica", CK: "Oceania",
+  TF: "Antarctica", GS: "Antarctica",
 };
 
 // ---------------------------------------------------------------------------
@@ -126,7 +118,7 @@ const CONTINENTS = [
  * getContinent('us')  // → 'North America'
  * getContinent('ZZ')  // → null
  */
-function getContinent(code) {
+function getContinent(code: string): string | null {
   if (typeof code !== "string") return null;
   return COUNTRY_TO_CONTINENT[code.toUpperCase()] ?? null;
 }
@@ -141,7 +133,7 @@ function getContinent(code) {
  * getCountriesByContinent('Oceania')
  * // → ['AS', 'AU', 'CK', 'FJ', ...]
  */
-function getCountriesByContinent(continent) {
+function getCountriesByContinent(continent: string): string[] {
   if (typeof continent !== "string") return [];
   const target = continent.trim().toLowerCase();
   return Object.entries(COUNTRY_TO_CONTINENT)
@@ -160,7 +152,7 @@ function getCountriesByContinent(continent) {
  * // → { Africa: ['DZ', 'AO', ...], Asia: [...], ... }
  */
 function groupByContinent() {
-  const result = {};
+  const result: Record<string, string[]> = {};
   for (const continent of CONTINENTS) {
     result[continent] = [];
   }
@@ -181,7 +173,7 @@ function groupByContinent() {
  * @param {string} code
  * @returns {boolean}
  */
-function isValidCode(code) {
+function isValidCode(code: string): boolean {
   return getContinent(code) !== null;
 }
 
@@ -196,8 +188,8 @@ function isValidCode(code) {
  * getContinentsForCodes(['US', 'FR', 'JP', 'ZZ'])
  * // → ['Asia', 'Europe', 'North America']
  */
-function getContinentsForCodes(codes) {
-  const seen = new Set();
+function getContinentsForCodes(codes: string[]): string[] {
+  const seen = new Set<string>();
   for (const code of codes) {
     const c = getContinent(code);
     if (c) seen.add(c);
@@ -206,29 +198,8 @@ function getContinentsForCodes(codes) {
 }
 
 // ---------------------------------------------------------------------------
-// Export (supports ESM, CommonJS, and browser globals)
+// Exports
 // ---------------------------------------------------------------------------
-
-const CountryContinent = {
-  COUNTRY_TO_CONTINENT,
-  CONTINENTS,
-  getContinent,
-  getCountriesByContinent,
-  groupByContinent,
-  isValidCode,
-  getContinentsForCodes,
-};
-
-// ESM
-if (typeof exports === "undefined") {
-  // Browser global
-  if (typeof window !== "undefined") {
-    window.CountryContinent = CountryContinent;
-  }
-} else {
-  // CommonJS
-  Object.assign(exports, CountryContinent);
-}
 
 export {
   COUNTRY_TO_CONTINENT,
@@ -240,4 +211,12 @@ export {
   getContinentsForCodes,
 };
 
-export default CountryContinent;
+export default {
+  COUNTRY_TO_CONTINENT,
+  CONTINENTS,
+  getContinent,
+  getCountriesByContinent,
+  groupByContinent,
+  isValidCode,
+  getContinentsForCodes,
+};

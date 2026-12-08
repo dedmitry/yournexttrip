@@ -36,6 +36,8 @@ export const STOP_TYPE_CONFIG = {
 
 
 
+// Share links (utils/tripShare.ts) encode subtypes by their index in these lists:
+// only append new entries; never reorder or remove existing ones.
 export const TRANSPORT_SUBTYPES = [
     { value: "Plane", label: "Plane" },
     { value: "Train", label: "Train" },

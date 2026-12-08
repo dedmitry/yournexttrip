@@ -9,7 +9,6 @@ import {
   IconNote,
   IconStar,
   IconTrash,
-  IconCheck,
   IconClose,
 } from "@/components/Icons";
 

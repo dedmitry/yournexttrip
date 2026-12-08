@@ -1,96 +1,129 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useParams, useSearchParams, useNavigate } from "react-router-dom";
+import { useParams, useLocation, useNavigate, Link } from "react-router-dom";
 
 import Header from "@/components/PageHeader";
 import Footer from "@/components/PageFooter";
 import NewTripModal from "@/components/ModalNewTrip";
 import { useToast } from "@/components/ToastMessage"
+import ShareDialog from "@/components/ShareDialog";
 import SectionSummary from "./section-summary";
 import SectionPlanner from "./tab-planner";
 import ChecklistTab from "./tab-checklist";
 import NotesTab from "./tab-notes";
 
-import { Trip, initialTrip, TripStop, TripTab, CheckItem, Note } from "@/types/trip";
+import { Trip, TripStop, TripTab, CheckItem, Note } from "@/types/trip";
 
 import { getTrip, editTrip, saveTrip, deleteTrip } from "@/utils/storage";
-import { createTripShareUrl, decodeTrip } from "@/utils/tripShare";
+import { decodeTrip, readSharedPayload } from "@/utils/tripShare";
+
+type LoadState = "loading" | "ready" | "notFound" | "invalidLink";
+
+/*
+ * In-flight imports by share payload, kept outside the component so React
+ * StrictMode's double-run of effects joins the running import instead of
+ * saving the trip twice. Entries are dropped once the import settles.
+ */
+const sharedImports = new Map<string, Promise<Trip | null>>();
+
+function importSharedTrip(payload: string): Promise<Trip | null> {
+    let pending = sharedImports.get(payload);
+
+    if (!pending) {
+        pending = decodeTrip(payload).then(async (decoded) => {
+            if (!decoded) return null;
+
+            const imported: Trip = {
+                ...decoded,
+                id: Date.now(),
+                meta: { ...decoded.meta, title: decoded.meta.title + " (shared)" },
+            };
+
+            await saveTrip(imported);
+            return imported;
+        }).finally(() => sharedImports.delete(payload));
+        sharedImports.set(payload, pending);
+    }
+
+    return pending;
+}
 
 
 export default function TripDetail() {
     const { id } = useParams();
 
-
-    const [searchParams] = useSearchParams();
+    const location = useLocation();
     const navigate = useNavigate();
 
-    const importedRef = useRef(false);
     const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const [loaded, setLoaded] = useState(false);
-    const [trip, setTrip] = useState(initialTrip);
+    const [status, setStatus] = useState<LoadState>("loading");
+    const [trip, setTrip] = useState<Trip | null>(null);
     const [activeTab, setActiveTab] = useState<TripTab>("plan");
 
     const [showModal, setShowModal]   = useState(false); 
+    const [showShare, setShowShare]   = useState(false);
     const [showToast, , toastNode] = useToast();
 
+    // Shared trip in the URL: "#trip=" (current) or "?trip=" (older links)
+    const shared = readSharedPayload(location.hash, location.search);
 
-    // Load trip from DB on mount
+    // Load the trip: from a share link, or from the DB by id
     useEffect(() => {
+        let cancelled = false;
+        setStatus("loading");
+
+        if (shared) {
+            importSharedTrip(shared)
+                .then((imported) => {
+                    if (cancelled) return;
+
+                    if (!imported) {
+                        setStatus("invalidLink");
+                        return;
+                    }
+
+                    navigate(`/trip/${imported.id}`, { replace: true });
+                })
+                .catch((err) => {
+                    console.error(err);
+                    if (!cancelled) setStatus("invalidLink");
+                });
+
+            return () => { cancelled = true; };
+        }
+
         const tripId = Number(id);
 
-        // Shared trips are loaded from the URL.
-        if (id === "shared" || !id || !Number.isFinite(tripId)) {
-            setLoaded(true);
+        if (!id || !Number.isFinite(tripId)) {
+            setStatus("notFound");
             return;
         }
 
         getTrip(tripId)
             .then((savedTrip) => {
-                if (savedTrip) setTrip(savedTrip);
+                if (cancelled) return;
+                setTrip(savedTrip ?? null);
+                setStatus(savedTrip ? "ready" : "notFound");
             })
-            .catch(console.error)
-            .finally(() => setLoaded(true));
-    }, [id]);
+            .catch((err) => {
+                console.error(err);
+                if (!cancelled) setStatus("notFound");
+            });
 
-    // Check for shared trip in URL on load
-    const shared = searchParams.get("trip");
-    
+        return () => { cancelled = true; };
+    }, [id, shared, navigate]);
+
+
+    // Debounced autosave — only for a trip that was actually loaded
     useEffect(() => {
-        if (!loaded || importedRef.current || !shared) return;
-
-        const decoded = decodeTrip(shared);
-        if (!decoded) return;
-
-        importedRef.current = true;
-
-        const importedTrip: Trip = {
-            ...decoded,
-            id: Date.now(),
-            meta: {
-                ...decoded.meta,
-                title: decoded.meta.title + " (shared)",
-            },
-        };
-
-        saveTrip(importedTrip);
-        setTrip(importedTrip);
-
-        navigate(`/trip/${importedTrip.id}`, {
-            replace: true,
-        });
-
-    }, [loaded, shared, navigate]);
-
-
-    // Debounced autosave
-    useEffect(() => {
-        if (!loaded || !trip?.id) return;
+        if (status !== "ready" || !trip) return;
 
         if (saveTimeout.current) {
             clearTimeout(saveTimeout.current);
         }
 
         saveTimeout.current = setTimeout(() => {
+            saveTimeout.current = null;
             saveTrip(trip);
         }, 600);
 
@@ -99,14 +132,20 @@ export default function TripDetail() {
                 clearTimeout(saveTimeout.current);
             }
         };
-    }, [trip, loaded]);
+    }, [trip, status]);
+
+    /** Cancels a pending autosave, optionally writing the current trip now. */
+    const flushSave = async (write: boolean) => {
+        if (saveTimeout.current) {
+            clearTimeout(saveTimeout.current);
+            saveTimeout.current = null;
+            if (write && trip) await saveTrip(trip);
+        }
+    };
 
     // Generic updater
     const updateTrip = useCallback((updates: Partial<Trip>) => {
-        setTrip((prev) => ({
-            ...prev,
-            ...updates,
-        }));
+        setTrip((prev) => (prev ? { ...prev, ...updates } : prev));
     }, []);
 
     const updateStops = useCallback(
@@ -125,16 +164,19 @@ export default function TripDetail() {
     );
 
 
-    const handleDuplicateTrip = async (trip: Trip) => {
-        const copy = { 
-            ...trip, 
+    const handleDuplicateTrip = async (source: Trip) => {
+        // Write any unsaved edits to the original before switching to the copy.
+        await flushSave(true);
+
+        const copy: Trip = { 
+            ...source, 
             id: Date.now(), 
             meta: { 
-                ...trip.meta, 
-                title: trip.meta.title + " (copy)" 
-            }, 
-            status: "planning" 
-        }
+                ...source.meta, 
+                title: source.meta.title + " (copy)",
+                status: "planning",
+            },
+        };
         await saveTrip(copy);
         setTrip(copy);
 
@@ -145,8 +187,8 @@ export default function TripDetail() {
         });
     };
 
-    const handleShareTrip = async (trip: Trip) => {
-        navigator.clipboard.writeText(createTripShareUrl(trip));
+    const handleShareTrip = () => {
+        setShowShare(true);
     };
 
     const changeTrip = async (trip: Trip) => {
@@ -160,24 +202,24 @@ export default function TripDetail() {
         setShowModal(true)
     };
 
-    const handleDeleteTrip = async (id: number) => {
-        await deleteTrip(id);
-        navigate(`/`);
+    const handleDeleteTrip = async (tripId: number) => {
+        if (!trip) return;
+
+        // A pending autosave would otherwise re-create the trip after deletion.
+        await flushSave(false);
+        await deleteTrip(tripId);
+
+        // My Trips shows the "deleted" toast with Undo.
+        navigate(`/`, { state: { deletedTrip: trip } });
     };
 
     const handleRateTrip = async (rating: number) => {
-       updateTrip({
-            meta: {
-                ...trip.meta,
-                rating,
-            },
-        });
+        setTrip((prev) => (prev ? { ...prev, meta: { ...prev.meta, rating } } : prev));
     };
 
 
 
-    // Check loading state
-    if (!loaded) {
+    if (status === "loading") {
         return (
             <div style={{ padding: "80px 24px", textAlign: "center", color: "#888" }}>
                 Loading trip…
@@ -185,11 +227,17 @@ export default function TripDetail() {
         );
     }
 
-    // Trip not found
-    if (!trip?.id) {
+    if (status !== "ready" || !trip) {
         return (
             <div style={{ padding: "80px 24px", textAlign: "center", color: "#888" }}>
-                Trip not found
+                <p style={{ margin: "0 0 16px" }}>
+                    {status === "invalidLink"
+                        ? "This share link is broken or incomplete. Ask for the link to be sent again."
+                        : "Trip not found. It may have been deleted."}
+                </p>
+                <Link to="/" style={{ color: "#111827", fontWeight: 700 }}>
+                    Back to my trips
+                </Link>
             </div>
         );
     }
@@ -239,6 +287,8 @@ export default function TripDetail() {
                 onClose={() => setShowModal(false)} 
             />
             )}
+
+            {showShare && <ShareDialog trip={trip} onClose={() => setShowShare(false)} />}
 
             {toastNode}
         </div>

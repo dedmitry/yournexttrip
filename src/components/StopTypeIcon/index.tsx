@@ -134,13 +134,6 @@ const icons: Record<string, (props: SVGProps<SVGSVGElement>) => JSX.Element> = {
     </svg>
   ),
 
-  Places: (p) => (
-    <svg {...p}>
-      <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
-      <circle cx="12" cy="10" r="3" />
-    </svg>
-  ),
-
   Restaurant: (p) => (
     <svg {...p}>
       <path d="m16 2-2.3 2.3a3 3 0 0 0 0 4.2l1.8 1.8a3 3 0 0 0 4.2 0L22 8" />

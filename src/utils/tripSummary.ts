@@ -1,3 +1,4 @@
+import type { TripMeta, TripStatus } from "@/types/trip";
 
 export function parseDate(dateStr?: string) {
     if (!dateStr) return null;
@@ -203,3 +204,29 @@ export const plural = (
     one: string,
     many: string
 ) => `${n} ${n === 1 ? one : many}`;
+
+/** Today's date as "YYYY-MM-DD" in the user's local time zone. */
+export function localISODate(now: Date = new Date()): string {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * A trip's status, worked out from its dates:
+ * before the first day → "planning", first to last day → "ongoing",
+ * after the last day → "completed". A trip without a valid start date
+ * keeps its stored status. A missing end date counts as a one-day trip.
+ * ISO dates compare correctly as strings, so no time-zone math is needed.
+ */
+export function getTripStatus(meta: TripMeta, today: string = localISODate()): TripStatus {
+    const from = meta.dateFrom;
+    if (!from || !ISO_DATE.test(from)) return meta.status;
+
+    const to = meta.dateTo && ISO_DATE.test(meta.dateTo) && meta.dateTo >= from ? meta.dateTo : from;
+
+    if (today < from) return "planning";
+    if (today > to) return "completed";
+    return "ongoing";
+}

@@ -1,10 +1,11 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useRef } from "react";
 
-import { IconCalendar, IconSun, IconPeople, IconWallet, IconStar, IconDots } from "@/components/Icons";
+import { IconCalendar, IconSun, IconPeople, IconWallet, IconDots } from "@/components/Icons";
+import Rating from "@/components/Rating";
 
 import { Trip, TripTab } from "@/types/trip";
 
-import { tripTripRange, calculateTripDays, totalTripBudget, formatBudget, countTripStops, plural } from "@/utils/tripSummary";
+import { tripTripRange, calculateTripDays, totalTripBudget, formatBudget, plural } from "@/utils/tripSummary";
 
 
 export default function TripHeaderCard({ 
@@ -26,8 +27,6 @@ export default function TripHeaderCard({
     onDelete: (id: number) => void;
     onRate: (rating: number) => void;
 }) {
-const [rating, setRating] = useState(trip?.meta.rating || 0);
-const [menuAnchor, setMenuAnchor] = useState<HTMLButtonElement | null>(null);
 const moreRef = useRef<HTMLButtonElement>(null);
 const [menuOpen, setMenuOpen] = useState(false);
 
@@ -41,23 +40,15 @@ const menuItems = [
     { label: "Delete", action: () => onDelete(trip.id), icon: <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6l-1 14H6L5 6"/><path d="M8 6V4h8v2"/></svg>, danger: true },
 ];
 
+const rating = trip?.meta.rating || 0;
+
+// Choosing the current rating again clears it.
 const rate = (n: number) => {
-    const v = rating === n ? 0 : n;
-    setRating(v);
-    onRate?.(v);
+    onRate?.(rating === n ? 0 : n);
 };
-
-const closeMenu = useCallback((refocus: boolean) => {
-    setMenuAnchor(null);
-
-    if (refocus) {
-        moreRef.current?.focus();
-    }
-}, []);
 
     
     const tripDays = calculateTripDays(trip.meta.dateFrom, trip.meta.dateTo);
-    const tripStats = countTripStops(trip.stops);
     const totalBudget = totalTripBudget(trip.stops);
 
 
@@ -81,20 +72,8 @@ const closeMenu = useCallback((refocus: boolean) => {
                 <div className="flex items-start gap-4 px-[18px] pt-5 sm:px-7 sm:pt-[26px]">
                     <div className="min-w-0 flex-1">
                         <h1 className="m-0 text-[27px] font-extrabold leading-[1.08] tracking-[-0.03em] sm:text-4xl">{trip?.meta.title}</h1>
-                        <div role="radiogroup" aria-label="Trip rating" className="-ml-[3px] mt-2 flex">
-                        {[1, 2, 3, 4, 5].map((n) => (
-                            <button
-                            key={n}
-                            type="button"
-                            role="radio"
-                            aria-checked={rating === n}
-                            aria-label={`${n} ${n === 1 ? "star" : "stars"}`}
-                            onClick={() => rate(n)}
-                            className={`grid h-7 w-[23px] place-items-center rounded-md hover:text-[#E0A100] hover:opacity-80 ${n <= rating ? "text-[#E0A100]" : "text-[#C9D0DB]"}`}
-                            >
-                            <IconStar className="h-[22px] w-[22px]" />
-                            </button>
-                        ))}
+                        <div className="mt-2">
+                            <Rating size="lg" interactive rating={rating} onRate={rate} label="Trip rating" />
                         </div>
                     </div>
                     <button
@@ -104,7 +83,7 @@ const closeMenu = useCallback((refocus: boolean) => {
                         aria-expanded={menuOpen}
                         aria-label={`Actions for ${trip.meta.title}`}
                         onClick={() => setMenuOpen((o) => !o)}
-                        className={`grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border transition ${menuAnchor ? "border-[#111827] bg-[#111827] text-white" : "border-[#B8C1CE] bg-white text-[#111827] hover:border-[#111827] hover:bg-[#111827] hover:text-white"}`}
+                        className={`grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border transition ${menuOpen ? "border-[#111827] bg-[#111827] text-white" : "border-[#B8C1CE] bg-white text-[#111827] hover:border-[#111827] hover:bg-[#111827] hover:text-white"}`}
                     >
                         <IconDots /> 
                     </button>
@@ -124,7 +103,7 @@ const closeMenu = useCallback((refocus: boolean) => {
                             ) : (
                                 <button
                                 key={item.label}
-                                onClick={item.action}
+                                onClick={() => { setMenuOpen(false); item.action(); }}
                                 style={{
                                     display: "flex", alignItems: "center", gap: 8,
                                     width: "100%", padding: "7px 14px",

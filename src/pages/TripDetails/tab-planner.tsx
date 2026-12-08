@@ -1,6 +1,8 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { memo, useState, useEffect, useCallback, useRef } from "react";
 
-import { IconClock, IconGrip, IconLink, IconOpen, IconClose, IconTrash } from "@/components/Icons";
+import useStableCallback from "@/hook/useStableCallback";
+
+import { IconGrip, IconLink, IconOpen, IconClose, IconTrash } from "@/components/Icons";
 
 import { TripStop, initialTripStop, TripMeta, StopId, StopType } from "@/types/trip";
 
@@ -70,13 +72,6 @@ const addDaysUTC = (start: string, i: number) => new Date(toUTC(start) + i * 864
 const fdate = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-US", { timeZone: "UTC", ...o });
 const money = (v: number | null | undefined) => "$" + Number(v || 0).toLocaleString("en-US");
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "") || "Link";
-  } catch {
-    return "Link";
-  }
-};
 
 
 /* ---------- time helpers ---------- */
@@ -276,25 +271,25 @@ function useToast() {
 
 
 /* ---------- plan: card ---------- */
-function ActionCard({ 
+/* Memoized: callbacks take the item id, so the parent can pass one stable function to every card. */
+const ActionCard = memo(function ActionCard({ 
     it, 
     selected, 
     dragging, 
-    onOpen, 
-    onGripDown
+    onOpen: onOpenId, 
+    onGripDown: onGripDownId
 }: {
     it: Item;
     selected: boolean;
     dragging: boolean;
-    onOpen: () => void;
-    onGripDown: (e: React.PointerEvent<HTMLButtonElement>) => void;
+    onOpen: (id: StopId) => void;
+    onGripDown: (id: StopId, e: React.PointerEvent<HTMLButtonElement>) => void;
 }) {
+    const onOpen = () => onOpenId(it.id);
+    const onGripDown = (e: React.PointerEvent<HTMLButtonElement>) => onGripDownId(it.id, e);
 
     const T = TYPES[it.type];
     const Icon = T.icon;
-    const s = toMin(it.start);
-    const e = endOf(it);
-    const dur = durOf(it);
 
     return (
         <article
@@ -388,7 +383,7 @@ function ActionCard({
             )}
         </article>
     );
-}
+});
 
 
 /**
@@ -397,18 +392,18 @@ function ActionCard({
  *  - a transit stop on either side, both timed   → "Next in 35 min"
  *  - otherwise                                   → "+ Add transit time"
  */
-function GapConnector({ prev, next, editing, onStartEdit, onCancelEdit, onSaveTravel }: {
+const GapConnector = memo(function GapConnector({ prev, next, editing, gapKey, dayIndex, onStartEdit: onStartEditKey, onCancelEdit, onSaveTravel: onSaveTravelFor }: {
     prev: Item;
     next: Item;
     editing: boolean;
-    onStartEdit: () => void;
+    gapKey: string;
+    dayIndex: number;
+    onStartEdit: (gapKey: string) => void;
     onCancelEdit: () => void;
-    onSaveTravel: (text: string) => void;
+    onSaveTravel: (dayIndex: number, prev: Item, text: string) => void;
 }) {
-    const prevEnd = endOf(prev);
-    const nextStart = toMin(next.start);
-    const gap = prevEnd !== null && nextStart !== null ? nextStart - prevEnd : null;
-    const transitNear = prev.type === "transit" || next.type === "transit";
+    const onStartEdit = () => onStartEditKey(gapKey);
+    const onSaveTravel = (text: string) => onSaveTravelFor(dayIndex, prev, text);
     const wrap = "-mt-1 mb-1.5 flex min-h-[30px] items-center gap-2.5 sm:ml-[22px] sm:before:mr-1 sm:before:self-stretch sm:before:border-l-2 sm:before:border-dashed sm:before:border-[#B8C1CE] sm:before:content-['']";
     
     if (editing) {
@@ -463,7 +458,7 @@ function GapConnector({ prev, next, editing, onStartEdit, onCancelEdit, onSaveTr
             </button>
         </div>
     );
-}
+});
 
 
 /** Text field with Save / Cancel. Enter saves, Escape cancels. */
@@ -513,7 +508,7 @@ function InlineForm({ initial = "", allowEmpty = false, placeholder, label, onSa
 }
 
 
-function AddActionBlock({ onAdd }: { onAdd: (type: ItemType) => void }) {
+const AddActionBlock = memo(function AddActionBlock({ dayIndex, onAdd }: { dayIndex: number; onAdd: (dayIndex: number, type: ItemType) => void }) {
   return (
     <div role="group" aria-label="Add an action" className="flex flex-wrap items-center gap-3 rounded-[14px] border border-dashed border-[#B8C1CE] bg-[#F4F6FA] p-2.5 sm:py-2.5 sm:pl-4 sm:pr-3">
       <span className="text-[15px] font-bold text-[#2F3A4D]">+ Add an action</span>
@@ -525,7 +520,7 @@ function AddActionBlock({ onAdd }: { onAdd: (type: ItemType) => void }) {
             <button
               key={k}
               type="button"
-              onClick={() => onAdd(k)}
+              onClick={() => onAdd(dayIndex, k)}
               style={{ "--c": T.c, "--cb": T.cb } as React.CSSProperties}
               className="inline-flex h-[26px] items-center justify-center gap-[5px] rounded-full border border-dashed border-[#B8C1CE] bg-white px-1 text-[13px] font-bold leading-none text-[var(--c)] hover:border-solid hover:border-[var(--c)] hover:bg-[var(--cb)] sm:px-2.5"
             >
@@ -537,7 +532,7 @@ function AddActionBlock({ onAdd }: { onAdd: (type: ItemType) => void }) {
       </span>
     </div>
   );
-}
+});
 
 
 /* ---------- plan: action editor ---------- */
@@ -561,8 +556,6 @@ function ActionPanel({ it, dayIndex, dayCount, dayLabel, dayOptionLabel, onChang
   const T = TYPES[it.type];
   const TIcon = T.icon;
   const custom = !!it.sub && !T.subs.includes(it.sub);
-  const startMin = toMin(it.start);
-  //const endValue = startMin !== null && it.dur ? fmtT((startMin + it.dur) % 1440) : "";
 
   /* mount: slide in and focus the name — runs once */
   useEffect(() => {
@@ -916,7 +909,8 @@ export default function TripPlanner({
 
   /* ---- saving: local state updates instantly, parent gets a debounced copy ---- */
   const syncKey = (s: TripStop[], m: TripMeta) => JSON.stringify([s, m.dateFrom, m.dateTo]);
-  const lastSync = useRef(syncKey(stops, meta));
+  const lastSync = useRef<string | null>(null);
+  if (lastSync.current === null) lastSync.current = syncKey(stops, meta); // once, not on every render
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const flush = useCallback(() => {
@@ -1242,6 +1236,14 @@ export default function TripPlanner({
     window.addEventListener("keydown", esc);
   };
 
+  /* stable handlers for the memoized list items */
+  const openAction = useStableCallback((id: StopId) => setSel(id));
+  const gripDown = useStableCallback((id: StopId, e: React.PointerEvent<HTMLButtonElement>) => startDrag(id)(e));
+  const startGapEdit = useStableCallback((key: string) => setAddingGap(key));
+  const cancelGapEdit = useStableCallback(() => setAddingGap(null));
+  const saveTravelStable = useStableCallback(saveTravel);
+  const addActionStable = useStableCallback(addAction);
+
   const selected = find(sel, days);
   const closePanel = useCallback(() => {
     setSel(null);
@@ -1354,13 +1356,15 @@ export default function TripPlanner({
                             prev={items[k - 1]}
                             next={it}
                             editing={addingGap === gapKey}
-                            onStartEdit={() => setAddingGap(gapKey)}
-                            onCancelEdit={() => setAddingGap(null)}
-                            onSaveTravel={(text) => saveTravel(i, items[k - 1], text)}
+                            gapKey={gapKey}
+                            dayIndex={i}
+                            onStartEdit={startGapEdit}
+                            onCancelEdit={cancelGapEdit}
+                            onSaveTravel={saveTravelStable}
                           />
                         )}
                         {target?.beforeId === String(it.id) && dropLine}
-                        <ActionCard it={it} selected={sel === it.id} dragging={drag?.id === it.id} onOpen={() => setSel(it.id)} onGripDown={startDrag(it.id)} />
+                        <ActionCard it={it} selected={sel === it.id} dragging={drag?.id === it.id} onOpen={openAction} onGripDown={gripDown} />
                       </div>
                     );
                   })}
@@ -1368,7 +1372,7 @@ export default function TripPlanner({
                 </div>
 
                 <div className="px-3 pb-5 pt-1 sm:px-7 sm:pb-[26px]">
-                  <AddActionBlock onAdd={(type) => addAction(i, type)} />
+                  <AddActionBlock dayIndex={i} onAdd={addActionStable} />
                 </div>
               </section>
             );

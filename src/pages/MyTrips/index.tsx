@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { memo, useState, useEffect, useRef } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import Header from "@/components/PageHeader";
 import Footer from "@/components/PageFooter";
@@ -10,17 +10,20 @@ import Perforation from "@/components/Perforation";
 import Fact from '@/components/TripFact'
 import { IconCalendar, IconSun, IconPeople, IconWallet } from "@/components/Icons";
 import { useToast } from "@/components/ToastMessage"
+import useStableCallback from "@/hook/useStableCallback";
+import ShareDialog from "@/components/ShareDialog";
 
 import { Trip } from "@/types/trip";
 
-import { createTripShareUrl } from "@/utils/tripShare";
-import { tripTripRange, calculateTripDays, totalTripBudget, countTripStops, formatBudget, plural } from "@/utils/tripSummary";
+import { exportBackup, importBackup, BackupError } from "@/utils/backup";
+import { tripTripRange, calculateTripDays, totalTripBudget, countTripStops, formatBudget, plural, getTripStatus } from "@/utils/tripSummary";
 import { saveTrip, getAllTrips, editTrip, deleteTrip as deleteTripDB } from "@utils/storage";
 
 import { STATUS_CONFIG } from "@lib/config";
 
 
-function Item({ 
+/** Memoized: re-renders only when its own trip changes (handlers are stable). */
+const Item = memo(function Item({ 
     trip, 
     onDuplicate, 
     onShareTrip,
@@ -46,8 +49,9 @@ function Item({
         { label: "Delete", action: () => onDelete(trip.id), icon: <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6l-1 14H6L5 6"/><path d="M8 6V4h8v2"/></svg>, danger: true },
     ];
 
-    const status = STATUS_CONFIG[trip.meta.status];
-    const past = trip.meta.dateTo
+    const tripStatus = getTripStatus(trip.meta);
+    const status = STATUS_CONFIG[tripStatus];
+    const past = tripStatus === "completed";
 
     const tripDays = calculateTripDays(trip.meta.dateFrom, trip.meta.dateTo);
     const tripStats = countTripStops(trip.stops);
@@ -91,7 +95,7 @@ function Item({
                             ) : (
                                 <button
                                 key={item.label}
-                                onClick={item.action}
+                                onClick={() => { setMenuOpen(false); item.action(); }}
                                 style={{
                                     display: "flex", alignItems: "center", gap: 8,
                                     width: "100%", padding: "7px 14px",
@@ -115,7 +119,8 @@ function Item({
                 <Rating
                     rating={trip.meta.rating ?? undefined}
                     onRate={(r) => onRate(trip.id, r)}
-                    interactive={trip.meta.status === "completed" || trip.meta.status === "ongoing"}
+                    interactive={tripStatus === "completed" || tripStatus === "ongoing"}
+                    label={`Rating for ${trip.meta.title}`}
                 />
         
                 <ul className="mt-1 grid grid-cols-2 gap-x-4 gap-y-2.5">
@@ -154,24 +159,58 @@ function Item({
             </div>
         </article>
     );
-}
+});
 
+
+const byNewest = (a: Trip, b: Trip) => b.id - a.id;
+
+/** Backup UI: Export / Import in the toolbar and "Restore from a backup" on the empty screen. Hidden for now; set to true to show it. */
+const SHOW_BACKUP_BUTTONS = false;
 
 export default function MyTrips() {
     const [loading, setLoading] = useState<boolean>(true);
     const [trips, setTrips] = useState<Trip[]>([]);
     const [trip, setTrip] = useState<Trip | null>(null)
 
+    const [loadError, setLoadError] = useState<boolean>(false);
+    const [shareTrip, setShareTrip] = useState<Trip | null>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
     const [showModal, setShowModal] = useState<boolean>(false);
     const [showToast, , toastNode] = useToast();
 
+    const location = useLocation();
+    const navigate = useNavigate();
+
 
     useEffect(() => {
-        getAllTrips().then((saved) => {
-            setTrips(saved.length > 0 ? saved : []);//INITIAL_TRIPS
-            setLoading(false);
-        });
+        getAllTrips()
+            .then((saved) => {
+                // Ids are creation timestamps, so this lists the newest first.
+                setTrips([...saved].sort(byNewest));
+            })
+            .catch((err) => {
+                console.error(err);
+                setLoadError(true);
+            })
+            .finally(() => setLoading(false));
     }, []);
+
+    // A trip deleted on its own page arrives here so it can be undone.
+    useEffect(() => {
+        const deleted = (location.state as { deletedTrip?: Trip } | null)?.deletedTrip;
+        if (!deleted) return;
+
+        // Clear the state so a reload or "back" doesn't show the toast again.
+        navigate(location.pathname, { replace: true, state: null });
+
+        showToast(`“${deleted.meta.title}” deleted`, async () => {
+            await saveTrip(deleted);
+            setTrips((prev) =>
+                prev.some((t) => t.id === deleted.id) ? prev : [...prev, deleted].sort(byNewest)
+            );
+        });
+    }, [location.state, location.pathname, navigate, showToast]);
 
 
     const createTrip = async (trip: Trip) => {
@@ -189,30 +228,62 @@ export default function MyTrips() {
 
 
 
-    const handleEditTrip = async (trip: Trip) => {
+    const handleEditTrip = useStableCallback((trip: Trip) => {
         setTrip(trip)
         setShowModal(true)
-    };
+    });
 
-    const handleDuplicateTrip = async (trip: Trip) => {
-        const copy = { 
+    const handleDuplicateTrip = useStableCallback(async (trip: Trip) => {
+        const copy: Trip = { 
             ...trip, 
             id: Date.now(), 
             meta: { 
                 ...trip.meta, 
-                title: trip.meta.title + " (copy)" 
+                title: trip.meta.title + " (copy)",
+                status: "planning",
             }, 
-            status: "planning" 
-        }
+        };
         await saveTrip(copy);
         setTrips((prev) => [copy, ...prev]);
+        showToast(`“${copy.meta.title}” created`);
+    });
+
+    const handleShareTrip = useStableCallback((trip: Trip) => {
+        setShareTrip(trip);
+    });
+
+    const handleExport = async () => {
+        try {
+            const count = await exportBackup();
+            showToast(`Backup saved: ${plural(count, "trip", "trips")}`);
+        } catch (err) {
+            console.error(err);
+            showToast("Couldn’t create the backup");
+        }
     };
 
-    const handleShareTrip = async (trip: Trip) => {
-        navigator.clipboard.writeText(createTripShareUrl(trip));
+    const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = ""; // allow choosing the same file again
+        if (!file) return;
+
+        try {
+            const { added, skipped } = await importBackup(file);
+            setTrips((prev) => [...prev, ...added].sort(byNewest));
+
+            const parts = [`Restored ${plural(added.length, "trip", "trips")}`];
+            if (skipped > 0) parts.push(`${skipped} already here`);
+            showToast(parts.join(" · "));
+        } catch (err) {
+            console.error(err);
+            showToast(err instanceof BackupError ? err.message : "Couldn’t read this backup file");
+        }
     };
 
-    const handleDeleteTrip = async (id: number) => {
+    const backupButtonClass =
+        "inline-flex h-[46px] flex-1 items-center justify-center rounded-[14px] border border-[#E1E5EC] bg-white px-4 text-[15px] font-bold text-[#111827] transition hover:border-[#111827] sm:flex-none";
+
+    const handleDeleteTrip = useStableCallback(async (id: number) => {
         const index = trips.findIndex((t) => t.id === id);
         const removed = trips[index];
         if (!removed) return;
@@ -229,15 +300,15 @@ export default function MyTrips() {
                 return next;
             });
         });
-    };
+    });
 
-    const rateTrip = async (id: number, rating: number) => {
+    const rateTrip = useStableCallback(async (id: number, rating: number) => {
         const trip = trips.find((t) => t.id === id);
         if (!trip) return;
         const updated = { ...trip, meta: { ...trip.meta, rating } };
         await saveTrip(updated);
         setTrips((prev) => prev.map((t) => t.id === id ? updated : t));
-    };
+    });
 
 
     if (loading) {
@@ -266,9 +337,15 @@ export default function MyTrips() {
                     flex-1 flex-col 
                     px-3 pb-10 pt-5 sm:px-6 sm:pb-14 sm:pt-7
                 ">
-                    {trips.length === 0 ? (
+                    {loadError ? (
+                        <div style={{ padding: "80px 24px", textAlign: "center", color: "#888" }}>
+                            Your trips couldn’t be loaded. This browser may be blocking storage
+                            (for example in private browsing). Try reloading, or use a regular window.
+                        </div>
+                    ) : trips.length === 0 ? (
                         <EmptyState 
                             onNew={() => setShowModal(true)} 
+                            onRestore={SHOW_BACKUP_BUTTONS ? () => fileInputRef.current?.click() : undefined}
                         /> 
                     ) : (
                     <>
@@ -276,6 +353,17 @@ export default function MyTrips() {
                             <h1 className="m-0 text-[32px] font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-[40px]">
                                 My trips
                             </h1>
+                            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+                            {SHOW_BACKUP_BUTTONS && (
+                            <>
+                            <button type="button" onClick={handleExport} className={backupButtonClass} title="Download all trips as a backup file">
+                                Export
+                            </button>
+                            <button type="button" onClick={() => fileInputRef.current?.click()} className={backupButtonClass} title="Restore trips from a backup file">
+                                Import
+                            </button>
+                            </>
+                            )}
                             <button
                                 type="button"
                                 onClick={() => setShowModal(true)}
@@ -292,6 +380,7 @@ export default function MyTrips() {
                             >
                                 + New trip
                             </button>
+                            </div>
                         </div>
 
                         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 md:gap-5">
@@ -322,6 +411,16 @@ export default function MyTrips() {
                 onClose={() => setShowModal(false)} 
             />
             )}
+
+            <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={handleImportFile}
+            />
+
+            {shareTrip && <ShareDialog trip={shareTrip} onClose={() => setShareTrip(null)} />}
 
             {toastNode}
         </div>

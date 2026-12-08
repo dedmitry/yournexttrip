@@ -1,6 +1,10 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+
+import InstallButton from "@/components/InstallButton";
 
 export default function Header() {
+    // "Install app" only on the start page (Welcome / My Trips), not on trip pages.
+    const isStartPage = useLocation().pathname === "/";
 
       return (
         <header className="border-b border-[#E1E5EC] bg-white">
@@ -24,6 +28,7 @@ export default function Header() {
                     </div>
                 </Link>
 
+                {isStartPage && <InstallButton />}
             </div>
         </header>
     );

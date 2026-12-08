@@ -1,7 +1,9 @@
 export default function EmptyState({ 
-    onNew 
+    onNew,
+    onRestore,
 }: {
     onNew: () => void;
+    onRestore?: () => void;
 }) {
     return (
         <div className="flex flex-1 items-center justify-center">
@@ -29,6 +31,19 @@ export default function EmptyState({
                         font-extrabold text-white [text-shadow:0_1px_2px_rgba(60,30,80,.4)] shadow-[0_8px_22px_rgba(255,126,138,.38)] transition  cursor-pointer
                     "
                 >+ Plan a new trip</button>
+
+                {onRestore && (
+                    <p className="mt-5 text-[14px] text-[#6B7280]">
+                        New device?{" "}
+                        <button
+                            type="button"
+                            onClick={onRestore}
+                            className="cursor-pointer border-0 bg-transparent p-0 font-bold text-[#1D5FD6] underline-offset-2 hover:underline"
+                        >
+                            Restore from a backup
+                        </button>
+                    </p>
+                )}
             </div>
         </div>
     );
