@@ -1,11 +1,8 @@
-import { Link, useLocation } from "react-router-dom";
+import { memo } from "react";
+import { Link } from "react-router-dom";
 
-import InstallButton from "@/components/InstallButton";
-
-export default function Header() {
-    // "Install app" only on the start page (Welcome / My Trips), not on trip pages.
-    const isStartPage = useLocation().pathname === "/";
-
+/** Memoized: takes no props, so page edits never need to re-render it. */
+export default memo(function Header() {
       return (
         <header className="border-b border-[#E1E5EC] bg-white">
             <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-3.5">
@@ -27,9 +24,7 @@ export default function Header() {
                         </p>
                     </div>
                 </Link>
-
-                {isStartPage && <InstallButton />}
             </div>
         </header>
     );
-}
+});

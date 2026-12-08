@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useSyncExternalStore } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -14,36 +14,68 @@ const isIOS = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-const usePWAInstall = () => {
-  const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(isStandalone);
+/** Set once the app has been installed from this browser, so install offers stay hidden. */
+export const INSTALLED_KEY = "ynt_app_installed";
 
-  useEffect(() => {
-    const onPrompt = (e: Event) => {
-      e.preventDefault();
-      setInstallEvent(e as BeforeInstallPromptEvent);
-    };
-    const onInstalled = () => {
-      setIsInstalled(true);
-      setInstallEvent(null);
-    };
+const markInstalled = () => {
+  try {
+    localStorage.setItem(INSTALLED_KEY, "true");
+  } catch {
+    /* storage blocked: nothing to remember */
+  }
+};
 
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    window.addEventListener("appinstalled", onInstalled);
+/*
+ * Install state lives at module level, not in each component: the browser
+ * fires "beforeinstallprompt" once per page load, often before any banner
+ * mounts. Listening here (when the bundle loads) keeps the event for every
+ * page the visitor moves to, instead of losing it with the first component.
+ */
+type InstallState = { installEvent: BeforeInstallPromptEvent | null; isInstalled: boolean };
 
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
-      window.removeEventListener("appinstalled", onInstalled);
-    };
-  }, []);
+let state: InstallState = { installEvent: null, isInstalled: isStandalone() };
+const listeners = new Set<() => void>();
 
-  const install = async () => {
-    if (!installEvent) return;
-    await installEvent.prompt();
-    const { outcome } = await installEvent.userChoice;
-    if (outcome === "accepted") setIsInstalled(true);
-    setInstallEvent(null);
+const setState = (next: Partial<InstallState>) => {
+  state = { ...state, ...next };
+  listeners.forEach((l) => l());
+};
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
   };
+};
+
+const getSnapshot = () => state;
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  setState({ installEvent: e as BeforeInstallPromptEvent });
+});
+
+window.addEventListener("appinstalled", () => {
+  markInstalled();
+  setState({ installEvent: null, isInstalled: true });
+});
+
+const install = async () => {
+  const { installEvent } = state;
+  if (!installEvent) return;
+  await installEvent.prompt();
+  const { outcome } = await installEvent.userChoice;
+  if (outcome === "accepted") {
+    markInstalled();
+    setState({ installEvent: null, isInstalled: true });
+  } else {
+    // A prompt event can be used only once.
+    setState({ installEvent: null });
+  }
+};
+
+const usePWAInstall = () => {
+  const { installEvent, isInstalled } = useSyncExternalStore(subscribe, getSnapshot);
 
   return {
     canInstall: !!installEvent,

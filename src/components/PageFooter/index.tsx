@@ -1,4 +1,7 @@
-export default function SiteFooter() {
+import { memo } from "react";
+
+/** Memoized: takes no props, so page edits never need to re-render it. */
+export default memo(function SiteFooter() {
     return (
         <footer className="mt-auto border-t border-[#E1E5EC] bg-white">
             <div className="mx-auto flex max-w-[1240px] items-center justify-center px-4 pb-[calc(20px+env(safe-area-inset-bottom,0px))] pt-5 sm:px-6">
@@ -8,4 +11,4 @@ export default function SiteFooter() {
             </div>
         </footer>
     );
-}
+});

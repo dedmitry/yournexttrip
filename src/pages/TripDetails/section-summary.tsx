@@ -67,8 +67,8 @@ const rate = (n: number) => {
 
 
     return (
-        <div className="px-3 pb-1 pt-3 sm:px-6 sm:pt-5">
-            <div className="relative mx-auto max-w-[1240px] rounded-[20px] bg-white shadow-[0_0_0_1px_#E1E5EC,0_12px_32px_rgba(17,24,39,.06)] sm:rounded-3xl">
+        <div className="mx-auto w-full max-w-[1240px] px-3 pb-1 pt-3 sm:px-6 sm:pt-5">
+            <div className="relative rounded-[20px] bg-white shadow-[0_0_0_1px_#E1E5EC,0_12px_32px_rgba(17,24,39,.06)] sm:rounded-3xl">
                 <div className="flex items-start gap-4 px-[18px] pt-5 sm:px-7 sm:pt-[26px]">
                     <div className="min-w-0 flex-1">
                         <h1 className="m-0 text-[27px] font-extrabold leading-[1.08] tracking-[-0.03em] sm:text-4xl">{trip?.meta.title}</h1>

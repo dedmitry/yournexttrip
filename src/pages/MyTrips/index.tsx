@@ -12,6 +12,7 @@ import { IconCalendar, IconSun, IconPeople, IconWallet } from "@/components/Icon
 import { useToast } from "@/components/ToastMessage"
 import useStableCallback from "@/hook/useStableCallback";
 import ShareDialog from "@/components/ShareDialog";
+import InstallBanner from "@/components/InstallBanner";
 
 import { Trip } from "@/types/trip";
 
@@ -337,6 +338,8 @@ export default function MyTrips() {
                     flex-1 flex-col 
                     px-3 pb-10 pt-5 sm:px-6 sm:pb-14 sm:pt-7
                 ">
+                    <InstallBanner className="-mt-2 mb-5 sm:mb-6" />
+
                     {loadError ? (
                         <div style={{ padding: "80px 24px", textAlign: "center", color: "#888" }}>
                             Your trips couldn’t be loaded. This browser may be blocking storage
