@@ -6,11 +6,14 @@ import Footer from "@components/PageFooter";
 
 
 import { t } from "@lib/config";
+import usePageMeta from "@/hook/usePageMeta";
 
 
 // ─── 404 Page ─────────────────────────────────────────────────────────────────
 
 export default function NotFound() {
+  usePageMeta({ title: "Page not found", noindex: true });
+
   return (
     <div className="flex min-h-screen flex-col bg-[#F4F6FA] font-['system-ui',_'Segoe_UI',_sans-serif]">
         <style>{`

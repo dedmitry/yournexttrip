@@ -2,34 +2,82 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+
+    <!-- Basic -->
+    <title>YourNextTrip – Free trip planner: day-by-day itinerary, checklist &amp; notes</title>
+    <meta name="description" content="Plan your perfect trip — every stop, every moment. Build a day-by-day itinerary with times and budget, pack with a checklist, keep notes, and share your plan with a link or QR code. Free, works offline.">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <link rel="canonical" href="https://your-next-trip.netlify.app/">
+
+    <!-- Icons -->
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+
+    <!-- App / PWA -->
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#FF7A1A" />
+    <meta name="application-name" content="YourNextTrip" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="YourNextTrip" />
-    <link rel="apple-touch-icon" href="/android-chrome-192x192.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-
-    <!-- Basic -->
-    <title>YourNextTrip – Plan your perfect trip</title>
-    <meta name="description" content="Plan your perfect trip — every stop, every moment. Day-by-day plans, checklists and notes in one place.">
-    <link rel="canonical" href="https://your-next-trip.netlify.app/">
 
     <!-- Open Graph (Facebook, LinkedIn, WhatsApp, Slack, Telegram…) -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="YourNextTrip">
     <meta property="og:url" content="https://your-next-trip.netlify.app/">
     <meta property="og:title" content="YourNextTrip – Plan your perfect trip">
-    <meta property="og:description" content="Plan your perfect trip — every stop, every moment. Day-by-day plans, checklists and notes in one place.">
+    <meta property="og:description" content="Day-by-day itinerary, packing checklist and notes in one place. Share your plan with a link or QR code.">
     <meta property="og:image" content="https://your-next-trip.netlify.app/preview-image.png">
     <meta property="og:image:type" content="image/png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="YourNextTrip logo with the tagline: Plan your perfect trip — every stop, every moment.">
     <meta property="og:locale" content="en_US">
+
+    <!-- X / Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="YourNextTrip – Plan your perfect trip">
+    <meta name="twitter:description" content="Day-by-day itinerary, packing checklist and notes in one place. Share your plan with a link or QR code.">
+    <meta name="twitter:image" content="https://your-next-trip.netlify.app/preview-image.png">
+    <meta name="twitter:image:alt" content="YourNextTrip logo with the tagline: Plan your perfect trip — every stop, every moment.">
+
+    <!-- Structured data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "YourNextTrip",
+        "url": "https://your-next-trip.netlify.app/",
+        "description": "Free trip planner: build a day-by-day itinerary with times and budget, pack with a checklist, keep notes, and share your plan with a link or QR code.",
+        "applicationCategory": "TravelApplication",
+        "operatingSystem": "Any (web browser)",
+        "browserRequirements": "Requires JavaScript",
+        "inLanguage": "en",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "image": "https://your-next-trip.netlify.app/preview-image.png",
+        "featureList": [
+          "Day-by-day itinerary with times, durations and costs",
+          "Packing checklist",
+          "Trip notes",
+          "Share a trip with a link or QR code",
+          "Installable app that works offline"
+        ]
+      }
+    </script>
   </head>
-  <body> 
+  <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width: 560px; margin: 64px auto; padding: 0 20px; font-family: system-ui, sans-serif; line-height: 1.6; color: #111827;">
+        <h1>YourNextTrip – Plan your perfect trip</h1>
+        <p>Build a day-by-day itinerary with times and budget, pack with a checklist, keep notes, and share your plan with a link or QR code.</p>
+        <p>YourNextTrip needs JavaScript. Please enable it in your browser to start planning.</p>
+      </main>
+    </noscript>
   </body>
 </html>

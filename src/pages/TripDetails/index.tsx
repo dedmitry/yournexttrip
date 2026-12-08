@@ -6,6 +6,7 @@ import Footer from "@/components/PageFooter";
 import NewTripModal from "@/components/ModalNewTrip";
 import { useToast } from "@/components/ToastMessage"
 import ShareDialog from "@/components/ShareDialog";
+import usePageMeta from "@/hook/usePageMeta";
 import SectionSummary from "./section-summary";
 import SectionPlanner from "./tab-planner";
 import ChecklistTab from "./tab-checklist";
@@ -66,6 +67,16 @@ export default function TripDetail() {
 
     // Shared trip in the URL: "#trip=" (current) or "?trip=" (older links)
     const shared = readSharedPayload(location.hash, location.search);
+
+    // Trip pages show this visitor's own data, so they stay out of search results.
+    usePageMeta({
+        title:
+            status === "ready" && trip ? trip.meta.title || "Untitled trip" :
+            status === "notFound" ? "Trip not found" :
+            status === "invalidLink" ? "Broken share link" :
+            "Loading trip",
+        noindex: true,
+    });
 
     // Load the trip: from a share link, or from the DB by id
     useEffect(() => {

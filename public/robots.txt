@@ -1,3 +1,5 @@
-favicon.ico# https://www.robotstxt.org/robotstxt.html
+# https://www.robotstxt.org/robotstxt.html
 User-agent: *
-Disallow:
+Allow: /
+
+Sitemap: https://your-next-trip.netlify.app/sitemap.xml

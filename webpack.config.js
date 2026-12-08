@@ -76,7 +76,7 @@ module.exports = (env = {}) => {
     plugins: [
       new HtmlWebpackPlugin({
         template: "./public/index.html",
-        favicon: "./public/favicon.ico",
+        // Icons are linked in public/index.html and copied from public/ below.
       }),
 
             new CopyWebpackPlugin({
