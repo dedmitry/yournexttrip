@@ -6,7 +6,7 @@ const t = {
   bg:        "#ffffff",
   text:      "#111827",
   textMuted: "#4A5568",
-  textHint:  "#9AA3B2",
+  textHint:  "#6B7280", // 4.83:1 on white (WCAG AA)
   track:     "#E1E5EC",
   font:      '"Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif',
   // Dawn sky logo gradient
