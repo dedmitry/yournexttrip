@@ -38,9 +38,9 @@ export default memo(function InstallBanner({ className = "" }: { className?: str
   return (
     <section
       aria-label="Install the app"
-      className={`relative flex flex-col gap-3 rounded-[20px] bg-white py-4 pl-4 pr-12 shadow-[0_0_0_1px_#E1E5EC,0_12px_32px_rgba(17,24,39,.06)] sm:flex-row sm:items-center sm:gap-4 sm:rounded-3xl sm:py-4 sm:pl-5 sm:pr-14 ${className}`}
+      className={`relative flex flex-col gap-3 rounded-[20px] bg-white p-4 shadow-[0_0_0_1px_#E1E5EC,0_12px_32px_rgba(17,24,39,.06)] sm:flex-row sm:items-center sm:gap-4 sm:rounded-3xl sm:py-4 sm:pl-5 sm:pr-14 ${className}`}
     >
-      <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+      <div className="flex min-w-0 flex-1 items-start gap-3 pr-8 sm:items-center sm:pr-0">
         <span
           aria-hidden="true"
           className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-[linear-gradient(135deg,#7B6CF6_0%,#FF7E8A_50%,#FFC46B_100%)] text-white"
@@ -68,7 +68,7 @@ export default memo(function InstallBanner({ className = "" }: { className?: str
         <button
           type="button"
           onClick={install}
-          className="inline-flex h-10 shrink-0 items-center justify-center rounded-[12px] bg-[#111827] px-4 text-sm font-bold text-white transition hover:bg-[#2F3A4D] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#0E6E66]"
+          className="inline-flex h-11 w-full shrink-0 items-center justify-center rounded-[12px] bg-[#111827] px-4 sm:h-10 sm:w-auto text-sm font-bold text-white transition hover:bg-[#2F3A4D] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#0E6E66]"
         >
           Install app
         </button>

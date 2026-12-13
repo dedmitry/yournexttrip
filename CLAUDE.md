@@ -47,5 +47,7 @@ Babel (not `tsc`) transpiles during the build, so type errors do **not** fail `n
 - The `@hooks` alias points to `src/hooks`, but the actual folder is `src/hook/` (import `usePWAInstall` via `@/hook/...`).
 - Styling is mixed: Tailwind classes plus inline style objects built from the design token object `t`. `t` exists in both `src/lib/styles.ts` and `src/lib/config.ts` with slightly different values; `lib/styles.ts` also exports shared `inputStyle`, `saveBtnStyle`, `cancelBtnStyle`.
 - The codebase mixes `.tsx` and `.jsx` files (pages `Main`, `Welcome`, `Preloader`, `404`, and `TripAdvices` are JSX). `allowJs` is on so TS can import them; they are not type-checked themselves. Files containing JSX must use `.tsx`, not `.ts`.
-- Unused/legacy: `src/lib/data.ts` (`INITIAL_TRIPS` sample data, with a different shape from `Trip`), `src/utils/countryToContinent.ts` (not imported anywhere yet), and the empty `src/api/` folder. `axios` is installed but there is no API.
+- Country flags (`components/CountryFlags`) come from `utils/detectCountry.ts`: offline, English-only matching of country names (`Intl.DisplayNames`), aliases, places and US states in the trip title and stops. Nothing is stored on the trip; flags are derived on render.
+- `/?show` forces the Welcome page even when trips exist (handled in `pages/Main`).
+- Unused/legacy: `src/lib/data.ts` (`INITIAL_TRIPS` sample data, with a different shape from `Trip`), and the empty `src/api/` folder. `axios` is installed but there is no API.
 - `dist/` is gitignored build output (Netlify builds it); don't edit it by hand.

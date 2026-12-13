@@ -20,7 +20,7 @@ export default memo(function Header() {
                             YourNextTrip
                         </div>
                         <p className="m-0 text-sm leading-5 text-[#4A5568]">
-                            Plan your perfect trip — every stop, every moment.
+                            Plan your perfect trip<span className="hidden sm:inline"> — every stop, every moment</span>.
                         </p>
                     </div>
                 </Link>

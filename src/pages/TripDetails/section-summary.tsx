@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 
 import { IconCalendar, IconSun, IconPeople, IconWallet, IconDots } from "@/components/Icons";
 import Rating from "@/components/Rating";
+import CountryFlags from "@/components/CountryFlags";
 
 import { Trip, TripTab } from "@/types/trip";
 
@@ -71,7 +72,10 @@ const rate = (n: number) => {
             <div className="relative rounded-[20px] bg-white shadow-[0_0_0_1px_#E1E5EC,0_12px_32px_rgba(17,24,39,.06)] sm:rounded-3xl">
                 <div className="flex items-start gap-4 px-[18px] pt-5 sm:px-7 sm:pt-[26px]">
                     <div className="min-w-0 flex-1">
-                        <h1 className="m-0 text-[27px] font-extrabold leading-[1.08] tracking-[-0.03em] sm:text-4xl">{trip?.meta.title}</h1>
+                        <div className="flex items-center gap-2.5">
+                            <CountryFlags trip={trip} size="lg" />
+                            <h1 className="m-0 min-w-0 text-[27px] font-extrabold leading-[1.08] tracking-[-0.03em] sm:text-4xl">{trip?.meta.title}</h1>
+                        </div>
                         <div className="mt-2">
                             <Rating size="lg" interactive rating={rating} onRate={rate} label="Trip rating" />
                         </div>

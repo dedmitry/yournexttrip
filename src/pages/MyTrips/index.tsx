@@ -8,6 +8,7 @@ import NewTripModal from "@/components/ModalNewTrip";
 import Rating from "@/components/Rating";
 import Perforation from "@/components/Perforation";
 import Fact from '@/components/TripFact'
+import CountryFlags from "@/components/CountryFlags";
 import { IconCalendar, IconSun, IconPeople, IconWallet } from "@/components/Icons";
 import { useToast } from "@/components/ToastMessage"
 import useStableCallback from "@/hook/useStableCallback";
@@ -63,10 +64,13 @@ const Item = memo(function Item({
         <article className="relative flex flex-col rounded-[20px] bg-white shadow-[0_0_0_1px_#E1E5EC,0_12px_32px_rgba(17,24,39,.06)] transition -hover:-translate-y-0.5 -hover:shadow-[0_18px_40px_rgba(17,24,39,.1)] sm:rounded-3xl">
             <div className="flex flex-col gap-2.5 px-[18px] pb-4 pt-5 sm:px-6 sm:pb-5 sm:pt-[22px]">
                 <div className="flex items-start justify-between gap-3">
-                    <div
-                        className="whitespace-nowrap overflow-hidden text-ellipsis text-left text-[21px] font-extrabold leading-[1.15] tracking-[-0.02em] text-[#111827] outline-none sm:text-2xl"
-                    >
-                        {trip.meta.title}
+                    <div className="flex min-w-0 items-center gap-2">
+                        <CountryFlags trip={trip} />
+                        <div
+                            className="whitespace-nowrap overflow-hidden text-ellipsis text-left text-[21px] font-extrabold leading-[1.15] tracking-[-0.02em] text-[#111827] outline-none sm:text-2xl"
+                        >
+                            {trip.meta.title}
+                        </div>
                     </div>
                     <button
                         type="button"

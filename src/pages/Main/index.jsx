@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import LoadingPage from "@pages/Preloader";
 import WelcomeScreen from "@pages/Welcome";
@@ -9,6 +10,13 @@ import { checkDBExists } from "@utils/storage";
 const LOADING_SEEN_KEY = "trip_planner_loading_seen";
 
 export default function Main() {
+    const location = useLocation();
+    const navigate = useNavigate();
+
+    // "/?show" opens the Welcome page even when trips already exist.
+    // Read once on mount: dropping "?show" later must not re-run the check.
+    const [forceWelcome] = useState(() => new URLSearchParams(location.search).has("show"));
+
     const [state, setState] = useState("loading");
     const [showLoading, setShowLoading] = useState(false);
 
@@ -22,7 +30,7 @@ export default function Main() {
         (async () => {
             try {
                 const exists = await checkDBExists();
-                setState(exists ? "app" : "welcome");
+                setState(exists && !forceWelcome ? "app" : "welcome");
             } catch (_) {
                 setState("welcome");
             }
@@ -39,7 +47,15 @@ export default function Main() {
     }
 
     if (state === "welcome") {
-        return <WelcomeScreen onStart={() => setState("app")} />;
+        return (
+            <WelcomeScreen
+                onComplete={() => {
+                    setState("app");
+                    // Drop "?show", so a reload opens My Trips.
+                    if (forceWelcome) navigate("/", { replace: true });
+                }}
+            />
+        );
     }
 
     return <MyTrips />;
