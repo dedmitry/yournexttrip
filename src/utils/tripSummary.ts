@@ -61,6 +61,71 @@ export function parseBudgetValue(budget?: unknown): number | null {
   return Number.isNaN(value) ? null : value;
 }
 
+type Countable = { day?: number; group?: number; chosen?: boolean; budget?: string };
+
+/**
+ * The stops that count toward totals. In a "choose one" group (same day, same
+ * group) only one option counts: the chosen one, or, while undecided, the most
+ * expensive one, so the budget is a safe estimate.
+ */
+export function countedStops<T extends Countable>(stops: T[]): T[] {
+    const keyOf = (s: T) => `${s.day ?? 0}|${s.group}`;
+    const cost = (s: T) => parseBudgetValue(s.budget) ?? -1;
+    const pick = new Map<string, T>();
+
+    for (const s of stops) {
+        if (!s.group) continue;
+        const cur = pick.get(keyOf(s));
+        if (!cur || (!cur.chosen && (s.chosen || cost(s) > cost(cur)))) pick.set(keyOf(s), s);
+    }
+
+    return stops.filter((s) => !s.group || pick.get(keyOf(s)) === s);
+}
+
+export type BudgetRange = { min: number; max: number };
+
+/**
+ * Trip budget as a range. Ordinary stops count fully; a decided group counts
+ * its chosen option; an undecided group adds its cheapest option to `min` and
+ * its most expensive one to `max`. Null when no stop has a price.
+ */
+export function budgetRange(stops: Countable[]): BudgetRange | null {
+    let min = 0, max = 0, hasAny = false;
+    const groups = new Map<string, { chosen: number | null; decided: boolean; prices: number[] }>();
+
+    for (const s of stops) {
+        const value = parseBudgetValue(s.budget);
+        if (!s.group) {
+            if (value === null) continue;
+            min += value; max += value; hasAny = true;
+            continue;
+        }
+        const key = `${s.day ?? 0}|${s.group}`;
+        const g = groups.get(key) ?? { chosen: null, decided: false, prices: [] };
+        if (s.chosen) { g.decided = true; g.chosen = value; }
+        if (value !== null) g.prices.push(value);
+        groups.set(key, g);
+    }
+
+    for (const g of groups.values()) {
+        if (g.decided) {
+            if (g.chosen === null) continue;
+            min += g.chosen; max += g.chosen; hasAny = true;
+        } else if (g.prices.length) {
+            min += Math.min(...g.prices); max += Math.max(...g.prices); hasAny = true;
+        }
+    }
+
+    return hasAny ? { min, max } : null;
+}
+
+/** "$1,250", or "$1,250–1,400" while undecided alternatives differ in price; "-" when unknown. */
+export function formatBudgetRange(range: BudgetRange | null): string {
+    if (!range) return "-";
+    if (range.min === range.max) return formatBudget(range.min);
+    return `${formatBudget(range.min)}–${formatBudget(range.max).replace("$", "")}`;
+}
+
 export function calculateTotalBudget(
     stops: { budget?: string }[]
 ): number | null {
@@ -97,10 +162,10 @@ export function formatBudget(value?: number | string | null): string {
 export type BudgetFormatMode = "raw" | "formatted";
 
 export function totalTripBudget(
-  stops: { budget?: string }[],
+  stops: Countable[],
   mode: BudgetFormatMode = "formatted"
 ): number | string | null {
-  const total = calculateTotalBudget(stops);
+  const total = calculateTotalBudget(countedStops(stops));
 
   if (total === null) return "—";
 
@@ -123,7 +188,7 @@ export type StopType =
 //  | "other";
 //  | "activity"
 
-export type TripStop = {
+export type TripStop = Countable & {
     id?: string | number;
     type?: StopType;
 };
@@ -140,7 +205,8 @@ export type StopCounts = {
 /**
  * Counts stops by category.
  */
-export function countTripStops(stops: TripStop[]): StopCounts {
+export function countTripStops(allStops: TripStop[]): StopCounts {
+    const stops = countedStops(allStops); // a group of alternatives is one stop
     const counts: StopCounts = {
         total: stops.length,
 

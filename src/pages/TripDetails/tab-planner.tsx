@@ -2,7 +2,7 @@ import React, { memo, useState, useEffect, useCallback, useRef } from "react";
 
 import useStableCallback from "@/hook/useStableCallback";
 
-import { IconGrip, IconLink, IconOpen, IconClose, IconTrash } from "@/components/Icons";
+import { IconGrip, IconLink, IconOpen, IconClose, IconTrash, IconCheck, IconPlus } from "@/components/Icons";
 
 import { TripStop, initialTripStop, TripMeta, StopId, StopType } from "@/types/trip";
 
@@ -23,8 +23,12 @@ type Item = {
     link: string;
     notes: string;
     travelNext: string;
+    group: number;    // same non-zero group on one day = "choose one" options
+    chosen: boolean;  // the option picked in its group
 };
 type Day = { items: Item[] };
+/** How a card in a "choose one" group is shown. */
+type Choice = "open" | "chosen" | "other";
 type DropTarget = { day: number; beforeId: string | null };
 type DragState = { id: StopId; target: DropTarget | null };
 type IconProps = { className?: string };
@@ -44,6 +48,7 @@ const IconTransit = makeIcon(<><rect x="5" y="3" width="14" height="13" rx="3" /
 const IconStay = makeIcon(<><path d="M3 18V7M3 13h18v5M21 13a3 3 0 0 0-3-3h-7v3" /><circle cx="7" cy="10" r="1.5" /></>);
 const IconPlace = makeIcon(<><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></>);
 const IconFood = makeIcon(<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1-3 3-3 6v3h3v9" />);
+const IconSplit = makeIcon(<><path d="M6 3v5a6 6 0 0 0 6 6M18 3v5a6 6 0 0 1-6 6v7" /><path d="M3 6l3-3 3 3M15 6l3-3 3 3" /></>);
 const IconRoute = makeIcon(<><circle cx="6" cy="19" r="2" /><circle cx="18" cy="5" r="2" /><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7" /></>);
 
 
@@ -102,9 +107,101 @@ const endOf = (it: Item): number | null => {
 };
 const hasCost = (c: unknown): c is number => c !== null && c !== undefined && c !== "";
 const byTime = (a: Item, b: Item) => (toMin(a.start) ?? 9999) - (toMin(b.start) ?? 9999);
-const dayCost = (d: Day) => d.items.reduce((s, i) => s + (Number(i.cost) || 0), 0);
 const makeId = (days: Day[]): number =>
   days.reduce((m, d) => d.items.reduce((mm, it) => Math.max(mm, Number(it.id) || 0), m), 0) + 1;
+const makeGroupId = (days: Day[]): number =>
+  days.reduce((m, d) => d.items.reduce((mm, it) => Math.max(mm, it.group || 0), m), 0) + 1;
+const blankItem = (id: StopId, type: ItemType, start: string): Item => ({
+  id, type, sub: "", start, duration: "", name: "", address: "", details: "", toMap: "",
+  cost: null, link: "", notes: "", travelNext: "", group: 0, chosen: false,
+});
+
+
+/* ---------- alternatives ("choose one" groups) ---------- */
+
+/**
+ * Keeps groups valid after any change: a group needs 2+ options on its day
+ * (a lone option becomes an ordinary stop), and at most one chosen option.
+ * Unchanged days and items keep their identity, so memoized cards don't re-render.
+ */
+function normalizeGroups(days: Day[]): Day[] {
+  let changed = false;
+  const out = days.map((d) => {
+    const size = new Map<number, number>();
+    d.items.forEach((x) => { if (x.group) size.set(x.group, (size.get(x.group) || 0) + 1); });
+    const seenChosen = new Set<number>();
+    let dayChanged = false;
+    const items = d.items.map((x) => {
+      if (!x.group) {
+        if (!x.chosen) return x;
+        dayChanged = true;
+        return { ...x, chosen: false };
+      }
+      if ((size.get(x.group) || 0) < 2) { dayChanged = true; return { ...x, group: 0, chosen: false }; }
+      if (x.chosen) {
+        if (seenChosen.has(x.group)) { dayChanged = true; return { ...x, chosen: false }; }
+        seenChosen.add(x.group);
+      }
+      return x;
+    });
+    if (!dayChanged) return d;
+    changed = true;
+    return { ...d, items };
+  });
+  return changed ? out : days;
+}
+
+/** For each group on a day: its options in time order and the chosen one, if any. */
+function groupsOf(items: Item[]) {
+  const map = new Map<number, { options: Item[]; chosen: Item | null }>();
+  [...items].sort(byTime).forEach((x) => {
+    if (!x.group) return;
+    const g = map.get(x.group) ?? { options: [], chosen: null };
+    g.options.push(x);
+    if (x.chosen) g.chosen = x;
+    map.set(x.group, g);
+  });
+  return map;
+}
+
+/** Options that were not picked in a decided group: they stay saved but don't count. */
+const isSetAside = (x: Item, groups: ReturnType<typeof groupsOf>) => {
+  const g = x.group ? groups.get(x.group) : undefined;
+  return !!g?.chosen && g.chosen.id !== x.id;
+};
+
+/**
+ * Items that count toward the day's cost and number of actions: one per group,
+ * the chosen option or, while undecided, the most expensive one (safe estimate).
+ */
+function countedItems(items: Item[]): Item[] {
+  const groups = groupsOf(items);
+  const pick = new Map<number, Item>();
+  groups.forEach((g, id) => {
+    pick.set(id, g.chosen ?? g.options.reduce((a, b) => ((Number(b.cost) || 0) > (Number(a.cost) || 0) ? b : a)));
+  });
+  return items.filter((x) => !x.group || pick.get(x.group) === x);
+}
+/** Prices of the options that have one. */
+const pricesOf = (options: Item[]) => options.filter((x) => hasCost(x.cost)).map((x) => Number(x.cost));
+
+/**
+ * The day's cost as a range: an undecided group adds its cheapest option to
+ * `min` and its most expensive one to `max`; everything else counts fully.
+ */
+function dayCost(d: Day): { min: number; max: number } {
+  let min = 0, max = 0;
+  d.items.forEach((x) => { if (!x.group) { min += Number(x.cost) || 0; max += Number(x.cost) || 0; } });
+  groupsOf(d.items).forEach((g) => {
+    if (g.chosen) { min += Number(g.chosen.cost) || 0; max += Number(g.chosen.cost) || 0; return; }
+    const p = pricesOf(g.options);
+    if (p.length) { min += Math.min(...p); max += Math.max(...p); }
+  });
+  return { min, max };
+}
+/** "$70", or "$55–85" when it depends on a choice. */
+const moneyRange = ({ min, max }: { min: number; max: number }) =>
+  min === max ? money(min) : `${money(min)}–${money(max).slice(1)}`;
 
 
 /* ---------- parsers (exported for imports / tests) ---------- */
@@ -184,9 +281,11 @@ export function stopsToDays(stops: TripStop[], meta: TripMeta): Day[] {
       link: st.link || "",
       notes: st.notes || "",
       travelNext: st.travelNext || "",
+      group: Number(st.group) || 0,
+      chosen: !!st.chosen,
     });
   });
-  return days;
+  return normalizeGroups(days);
 }
 
 /**
@@ -215,6 +314,8 @@ export function daysToStops(days: Day[], prev: TripStop[] = []): TripStop[] {
         duration: it.duration || "",
         travelNext: it.travelNext || "",
         notes: it.notes || "",
+        group: it.group || 0,
+        chosen: !!it.group && it.chosen,
       });
     })
   );
@@ -277,15 +378,21 @@ const ActionCard = memo(function ActionCard({
     selected, 
     dragging, 
     onOpen: onOpenId, 
-    onGripDown: onGripDownId
+    onGripDown: onGripDownId,
+    choice,
+    onChoose: onChooseId,
 }: {
     it: Item;
     selected: boolean;
     dragging: boolean;
     onOpen: (id: StopId) => void;
     onGripDown: (id: StopId, e: React.PointerEvent<HTMLButtonElement>) => void;
+    /** Set when the card is an option in a "choose one" group. */
+    choice?: Choice;
+    onChoose?: (id: StopId) => void;
 }) {
     const onOpen = () => onOpenId(it.id);
+    const onChoose = () => onChooseId?.(it.id);
     const onGripDown = (e: React.PointerEvent<HTMLButtonElement>) => onGripDownId(it.id, e);
 
     const T = TYPES[it.type];
@@ -305,6 +412,16 @@ const ActionCard = memo(function ActionCard({
                     {T.label}
                     {it.sub && <em className="font-medium not-italic text-[#4A5568]">/ {it.sub}</em>}
                 </span>
+                {choice === "chosen" && (
+                    <span
+                        title="Chosen"
+                        className="inline-flex h-[22px] min-w-[22px] items-center justify-center gap-1 rounded-full bg-[#E3F2EF] px-1.5 text-[12px] font-bold text-[#0E6E66] sm:px-2"
+                    >
+                        <IconCheck className="h-3 w-3" />
+                        {/* Icon only on phones; the word stays for screen readers. */}
+                        <span className="sr-only sm:not-sr-only">Chosen</span>
+                    </span>
+                )}
                 <span className="order-3 basis-full whitespace-nowrap text-[15px] text-[#2F3A4D] sm:order-none sm:basis-auto">
                     {it.duration && <span className="text-[#4A5568]"><span className="mr-1.5">·</span>{it.duration}</span>}
                 </span>
@@ -381,6 +498,18 @@ const ActionCard = memo(function ActionCard({
                     <b className="font-semibold text-[#2F3A4D]">Note: </b>{it.notes}
                 </div>
             )}
+
+            {(choice === "open" || choice === "other") && onChooseId && (
+                <button
+                    type="button"
+                    onClick={onChoose}
+                    aria-label={`Choose ${it.name || "this option"}`}
+                    className="relative z-[2] mt-2.5 inline-flex h-[26px] items-center gap-1 rounded-full border border-[#0E6E66] bg-white px-3 text-[13px] font-bold leading-none text-[#0E6E66] transition hover:bg-[#E3F2EF] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#0E6E66]"
+                >
+                    <IconCheck className="h-3 w-3" />
+                    {choice === "other" ? "Switch to this" : "Choose this"}
+                </button>
+            )}
         </article>
     );
 });
@@ -392,9 +521,11 @@ const ActionCard = memo(function ActionCard({
  *  - a transit stop on either side, both timed   → "Next in 35 min"
  *  - otherwise                                   → "+ Add transit time"
  */
-const GapConnector = memo(function GapConnector({ prev, next, editing, gapKey, dayIndex, onStartEdit: onStartEditKey, onCancelEdit, onSaveTravel: onSaveTravelFor }: {
+const GapConnector = memo(function GapConnector({ prev, next, pending, editing, gapKey, dayIndex, onStartEdit: onStartEditKey, onCancelEdit, onSaveTravel: onSaveTravelFor }: {
     prev: Item;
     next: Item;
+    /** The stop before is an undecided group: the way on depends on the choice. */
+    pending?: boolean;
     editing: boolean;
     gapKey: string;
     dayIndex: number;
@@ -419,6 +550,20 @@ const GapConnector = memo(function GapConnector({ prev, next, editing, gapKey, d
                     compact
                     className="w-full max-w-[520px] flex-1"
                 />
+            </div>
+        );
+    }
+    if (pending) {
+        return (
+            <div className={wrap}>
+                <span
+                    role="note"
+                    title="Each option keeps its own travel in its editor"
+                    className="inline-flex h-[26px] items-center gap-1.5 rounded-full bg-[#F4F6FA] pl-2 pr-3 text-[13px] font-semibold text-[#4A5568]"
+                >
+                    <IconSplit className="h-[13px] w-[13px] shrink-0" />
+                    Travel depends on your choice
+                </span>
             </div>
         );
     }
@@ -536,16 +681,22 @@ const AddActionBlock = memo(function AddActionBlock({ dayIndex, onAdd }: { dayIn
 
 
 /* ---------- plan: action editor ---------- */
-function ActionPanel({ it, dayIndex, dayCount, dayLabel, dayOptionLabel, onChange, onMoveDay, onDelete, onClose }: {
+function ActionPanel({ it, dayIndex, dayCount, dayLabel, dayOptionLabel, option, onChange, onMoveDay, onDelete, onClose, onAddAlternative, onChoose, onClearChoice, onLeaveGroup }: {
   it: Item;
   dayIndex: number;
   dayCount: number;
   dayLabel: string;
   dayOptionLabel: (i: number) => string;
+  /** Set when this action is one of the options in a "choose one" group. */
+  option: { index: number; count: number; decided: boolean } | null;
   onChange: (patch: Partial<Item>) => void;
   onMoveDay: (day: number) => void;
   onDelete: (id: number) => void;
   onClose: () => void;
+  onAddAlternative: (id: StopId) => void;
+  onChoose: (id: StopId) => void;
+  onClearChoice: (id: StopId) => void;
+  onLeaveGroup: (id: StopId) => void;
 }) {
   const [shown, setShown] = useState(false);
   const [otherOpen, setOtherOpen] = useState(false);
@@ -766,8 +917,8 @@ style={{
               <span className={label}>Address</span>
               <input 
                 className={field} 
-                value={it.name} 
-                onChange={(e) => onChange({ name: e.target.value })} 
+                value={it.address} 
+                onChange={(e) => onChange({ address: e.target.value })} 
                 placeholder="Street address, city, state"
                 autoComplete="off" 
                 />
@@ -823,6 +974,48 @@ style={{
               <span className={label}>Notes</span>
               <textarea rows={5} className={`${field} h-auto min-h-[84px] resize-y py-3 leading-normal`} value={it.notes} onChange={(e) => onChange({ notes: e.target.value })} placeholder="Reminders, confirmation numbers, tips" />
             </label>
+          </section>
+
+          <section className={section} aria-labelledby="alt-heading">
+            <h3 id="alt-heading" className={heading}>Alternatives</h3>
+            {option ? (
+              <>
+                <p className="m-0 text-[15px] leading-[1.5] text-[#4A5568]">
+                  Option {option.index} of {option.count}.{" "}
+                  {it.chosen ? "This is the one you chose." : option.decided ? "Another option is chosen." : "Not decided yet: choose one on the day."}
+                </p>
+                <div>
+                  <button type="button" onClick={() => onAddAlternative(it.id)} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-sm font-bold transition border-dashed border-[#B8C1CE] bg-white text-[#2F3A4D] hover:border-solid hover:border-[#0E6E66] hover:text-[#0E6E66]">
+                    <IconPlus className="h-3.5 w-3.5" />Add another option
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {it.chosen ? (
+                    <button type="button" onClick={() => onClearChoice(it.id)} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-sm font-bold transition border-[#B8C1CE] bg-white text-[#2F3A4D] hover:border-[#111827]">
+                      <IconClose className="h-3.5 w-3.5" />Undo choice
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => onChoose(it.id)} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-sm font-bold transition border-[#0E6E66] bg-[#E3F2EF] text-[#0E6E66] hover:bg-[#d3ebe6]">
+                      <IconCheck className="h-3.5 w-3.5" />{option.decided ? "Switch to this" : "Choose this"}
+                    </button>
+                  )}
+                  <button type="button" onClick={() => onLeaveGroup(it.id)} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-sm font-bold transition border-[#B8C1CE] bg-white text-[#2F3A4D] hover:border-[#111827]">
+                    Make it a regular action
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="m-0 text-[15px] leading-[1.5] text-[#4A5568]">
+                  Not sure yet? Add another option for this time and pick one on the day.
+                </p>
+                <div>
+                  <button type="button" onClick={() => onAddAlternative(it.id)} className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-sm font-bold transition border-dashed border-[#B8C1CE] bg-white text-[#2F3A4D] hover:border-solid hover:border-[#0E6E66] hover:text-[#0E6E66]">
+                    <IconPlus className="h-3.5 w-3.5" />Add alternative
+                  </button>
+                </div>
+              </>
+            )}
           </section>
 
           <section className={section}>
@@ -892,6 +1085,8 @@ export default function TripPlanner({
   const [addingGap, setAddingGap] = useState<string | null>(null);
   const [activeDay, setActiveDay] = useState(0);
   const [drag, setDrag] = useState<DragState | null>(null);
+  /** Decided groups whose other options are shown, as "day|group". */
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
   const [toast, dismissToast, toastNode] = useToast();
 
   const daysRef = useRef(days);
@@ -922,7 +1117,8 @@ export default function TripPlanner({
     updateStopsRef.current(out);
   }, []);
 
-  const update = useCallback((next: Day[]) => {
+  const update = useCallback((raw: Day[]) => {
+    const next = normalizeGroups(raw);
     daysRef.current = next;
     setDays(next);
     dismissToast(); // an older "Undo" would now revert this change too
@@ -1006,7 +1202,7 @@ export default function TripPlanner({
     const day = list[d];
     const ends = day.items.map(endOf).filter((x): x is number => x !== null);
     const st = Math.min(1380, Math.ceil((ends.length ? Math.max(...ends) : 540) / 15) * 15);
-    const it: Item = { id: makeId(list), type, sub: "", start: fmtT(st), duration: "", name: "", address: "",  details: "", toMap: "", cost: null, link: "", notes: "", travelNext: "" };
+    const it = blankItem(makeId(list), type, fmtT(st));
     update(withItems(list, d, [...day.items, it]));
     setSel(it.id);
   };
@@ -1023,7 +1219,8 @@ export default function TripPlanner({
     const f = find(sel, list);
     if (!f || f.d === target || !list[target]) return;
     let out = withItems(list, f.d, list[f.d].items.filter((x) => x.id !== f.it.id));
-    out = withItems(out, target, [...out[target].items, f.it]);
+    // An option moved to another day leaves its group there.
+    out = withItems(out, target, [...out[target].items, { ...f.it, group: 0, chosen: false }]);
     update(out);
     toast(`Moved to Day ${target + 1}`, () => update(list));
   };
@@ -1102,25 +1299,60 @@ export default function TripPlanner({
     toast(text ? "Travel saved" : "Travel removed");
   };
 
+  /* ---- alternatives ---- */
+  const setGroupOpen = (key: string, open: boolean) =>
+    setOpenGroups((prev) => {
+      if (prev.has(key) === open) return prev;
+      const next = new Set(prev);
+      if (open) next.add(key); else next.delete(key);
+      return next;
+    });
+
+  /** Adds an empty option at the same time; the action becomes a group if it isn't one yet. */
+  const addAlternative = (id: StopId) => {
+    const list = daysRef.current;
+    const f = find(id, list);
+    if (!f) return;
+    const group = f.it.group || makeGroupId(list);
+    const alt: Item = { ...blankItem(makeId(list), f.it.type, f.it.start), duration: f.it.duration, group };
+    const items = list[f.d].items.map((x) => (x.id === id ? { ...x, group } : x));
+    update(withItems(list, f.d, [...items, alt]));
+    setGroupOpen(`${f.d}|${group}`, true);
+    setSel(alt.id);
+  };
+
+  const chooseOption = (id: StopId) => {
+    const list = daysRef.current;
+    const f = find(id, list);
+    if (!f || !f.it.group) return;
+    const g = f.it.group;
+    update(withItems(list, f.d, list[f.d].items.map((x) => (x.group === g ? { ...x, chosen: x.id === id } : x))));
+    setGroupOpen(`${f.d}|${g}`, false);
+    toast(`Chose “${f.it.name || "this option"}”`, () => update(list));
+  };
+
+  const clearChoice = (id: StopId) => {
+    const list = daysRef.current;
+    const f = find(id, list);
+    if (!f || !f.it.group) return;
+    const g = f.it.group;
+    update(withItems(list, f.d, list[f.d].items.map((x) => (x.group === g ? { ...x, chosen: false } : x))));
+    toast("Choice undone", () => update(list));
+  };
+
+  const leaveGroup = (id: StopId) => {
+    const list = daysRef.current;
+    const f = find(id, list);
+    if (!f || !f.it.group) return;
+    update(withItems(list, f.d, list[f.d].items.map((x) => (x.id === id ? { ...x, group: 0, chosen: false } : x))));
+    toast("Now a regular action", () => update(list));
+  };
+
     const addDay = () => {
         const list = daysRef.current;
         const newIndex = list.length;
 
-        const newPlace: Item = {
-            id: makeId(list),
-            type: "place",
-            sub: "",
-            start: "09:00",
-            duration: "",
-            name: "",
-            address: "",
-            details: "",
-            toMap: "",
-            cost: null,
-            link: "",
-            notes: "",
-            travelNext: "",
-        };
+        const newPlace = blankItem(makeId(list), "place", "09:00");
 
         const nextDays = [
             ...list,
@@ -1158,7 +1390,12 @@ export default function TripPlanner({
     const nextStart = next ? toMin(next.start) : null;
     if (prevEnd !== null) st = prevEnd;
     else if (nextStart !== null) st = Math.max(0, nextStart - (durOf(it) || 30));
-    const moved: Item = { ...it, start: st !== null ? fmtT(st) : it.start };
+    const moved: Item = {
+      ...it,
+      start: st !== null ? fmtT(st) : it.start,
+      // An option dragged to another day leaves its group.
+      ...(day !== f.d ? { group: 0, chosen: false } : {}),
+    };
     let out = withItems(list, f.d, list[f.d].items.filter((x) => x.id !== id));
     out = withItems(out, day, [...out[day].items, moved]);
     update(out);
@@ -1243,6 +1480,7 @@ export default function TripPlanner({
   const cancelGapEdit = useStableCallback(() => setAddingGap(null));
   const saveTravelStable = useStableCallback(saveTravel);
   const addActionStable = useStableCallback(addAction);
+  const chooseStable = useStableCallback(chooseOption);
 
   const selected = find(sel, days);
   const closePanel = useCallback(() => {
@@ -1297,7 +1535,7 @@ export default function TripPlanner({
                 <span className="min-w-0 leading-[1.3]">
                   <b className="block text-base font-bold">{fdate(dateOf(i), { weekday: "short", month: "short", day: "numeric" })}</b>
                   <span className="mt-1.5 flex gap-[3px]" aria-hidden="true">
-                    {[...d.items].sort(byTime).map((it) => (
+                    {[...countedItems(d.items)].sort(byTime).map((it) => (
                       <i key={String(it.id)} className="h-1 max-w-4 flex-1 rounded-sm" style={{ background: TYPES[it.type].c }} />
                     ))}
                   </span>
@@ -1310,8 +1548,21 @@ export default function TripPlanner({
         <main className="flex min-w-0 flex-col gap-7">
           {days.map((d, i) => {
             const items = [...d.items].sort(byTime);
-            //const unpriced = items.filter((x) => !hasCost(x.cost)).length;
+            const groups = groupsOf(d.items);
+            const actionCount = countedItems(d.items).length;
             const target = drag?.target?.day === i ? drag.target : null;
+
+            /* one row per ordinary action, one per group (placed at its earliest option) */
+            type Row = { key: string; rep: Item; group: number };
+            const rows: Row[] = [];
+            const placed = new Set<number>();
+            items.forEach((it) => {
+              if (!it.group) return rows.push({ key: String(it.id), rep: it, group: 0 });
+              if (placed.has(it.group)) return;
+              placed.add(it.group);
+              const g = groups.get(it.group)!;
+              rows.push({ key: `g${it.group}`, rep: g.chosen ?? g.options[0], group: it.group });
+            });
             return (
               <section
                 key={i}
@@ -1328,16 +1579,23 @@ export default function TripPlanner({
                       <span className="text-[17px] text-[#4A5568]">{fdate(dateOf(i), { month: "long", day: "numeric", year: "numeric" })}</span>
                     </span>
                     <span className="ml-auto text-right leading-[1.3]">
-                      <b className="block text-[19px] font-extrabold sm:text-[22px]">{money(dayCost(d))}</b>
-                      <span className="text-base text-[#4A5568]">{plural(items.length, "action", "actions")}</span>
+                      <b className="block text-[19px] font-extrabold sm:text-[22px]">{moneyRange(dayCost(d))}</b>
+                      <span className="text-base text-[#4A5568]">{plural(actionCount, "action", "actions")}</span>
                     </span>
                   </div>
                   <div aria-hidden="true" className="relative mt-3.5 h-1.5 overflow-hidden rounded-[3px] bg-[#F4F6FA]">
                     {items.map((x) => {
-                      const s = toMin(x.start);
-                      if (s === null) return null;
-                      const e = Math.min(1440, Math.max(s + durOf(x), s + 20));
-                      return <i key={String(x.id)} className="absolute inset-y-0 rounded-sm" style={{ left: `${(s / 1440) * 100}%`, width: `${Math.max(0.8, ((e - s) / 1440) * 100)}%`, background: TYPES[x.type].c }} />;
+                      if (isSetAside(x, groups)) return null;
+                      const g = x.group ? groups.get(x.group) : undefined;
+                      const undecided = !!g && !g.chosen;
+                      // An undecided group is one lighter segment from its earliest start to its latest end.
+                      if (undecided && g!.options[0].id !== x.id) return null;
+                      const span = undecided ? g!.options : [x];
+                      const starts = span.map((o) => toMin(o.start)).filter((v): v is number => v !== null);
+                      if (!starts.length) return null;
+                      const s = Math.min(...starts);
+                      const e = Math.min(1440, Math.max(...span.map((o) => { const st = toMin(o.start); return st === null ? s : Math.max(st + durOf(o), st + 20); })));
+                      return <i key={String(x.id)} className="absolute inset-y-0 rounded-sm" style={{ left: `${(s / 1440) * 100}%`, width: `${Math.max(0.8, ((e - s) / 1440) * 100)}%`, background: TYPES[x.type].c, opacity: undecided ? 0.4 : 1 }} />;
                     })}
                   </div>
                   <div aria-hidden="true" className="mt-1 flex justify-between text-[11px] text-[#4A5568]">
@@ -1347,24 +1605,97 @@ export default function TripPlanner({
 
                 <div className="px-3 pb-0.5 pt-3.5 sm:px-7 sm:pb-1 sm:pt-[18px]">
                   {!items.length && !target && <p className="mb-3.5 mt-0 text-base text-[#4A5568]">Nothing planned yet. Add the first action below.</p>}
-                  {items.map((it, k) => {
-                    const gapKey = k > 0 ? `${items[k - 1].id}|${it.id}` : "";
+                  {rows.map((row, k) => {
+                    const prev = k > 0 ? rows[k - 1].rep : null;
+                    const gapKey = prev ? `${prev.id}|${row.rep.id}` : "";
+                    const prevGroup = k > 0 && rows[k - 1].group ? groups.get(rows[k - 1].group) : undefined;
+                    const gap = prev && (
+                      <GapConnector
+                        prev={prev}
+                        next={row.rep}
+                        pending={!!prevGroup && !prevGroup.chosen}
+                        editing={addingGap === gapKey}
+                        gapKey={gapKey}
+                        dayIndex={i}
+                        onStartEdit={startGapEdit}
+                        onCancelEdit={cancelGapEdit}
+                        onSaveTravel={saveTravelStable}
+                      />
+                    );
+
+                    if (!row.group) {
+                      const it = row.rep;
+                      return (
+                        <div key={row.key}>
+                          {gap}
+                          {target?.beforeId === String(it.id) && dropLine}
+                          <ActionCard it={it} selected={sel === it.id} dragging={drag?.id === it.id} onOpen={openAction} onGripDown={gripDown} />
+                        </div>
+                      );
+                    }
+
+                    const g = groups.get(row.group)!;
+                    const n = g.options.length;
+                    const openKey = `${i}|${row.group}`;
+                    const showAll = !g.chosen || openGroups.has(openKey);
+                    const shown = showAll ? g.options : [g.chosen!];
                     return (
-                      <div key={String(it.id)}>
-                        {k > 0 && (
-                          <GapConnector
-                            prev={items[k - 1]}
-                            next={it}
-                            editing={addingGap === gapKey}
-                            gapKey={gapKey}
-                            dayIndex={i}
-                            onStartEdit={startGapEdit}
-                            onCancelEdit={cancelGapEdit}
-                            onSaveTravel={saveTravelStable}
-                          />
-                        )}
-                        {target?.beforeId === String(it.id) && dropLine}
-                        <ActionCard it={it} selected={sel === it.id} dragging={drag?.id === it.id} onOpen={openAction} onGripDown={gripDown} />
+                      <div key={row.key}>
+                        {gap}
+                        <div
+                          role="group"
+                          aria-label={g.chosen ? `Chosen 1 of ${n} options` : `Choose one of ${n} options`}
+                          className={`mb-2.5 rounded-[18px] p-2 sm:p-2.5 ${g.chosen ? "bg-[#F4F6FA] shadow-[inset_0_0_0_1px_#E1E5EC]" : "border-2 border-dashed border-[#9FD3C9] bg-[#F3FAF8]"}`}
+                        >
+                          <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 px-1.5 pb-2">
+                            <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold uppercase tracking-[0.04em] text-[#0E6E66]">
+                              <IconSplit className="h-4 w-4" />
+                              {g.chosen ? `Chosen · 1 of ${n}` : `Choose one · ${n} options`}
+                            </span>
+                            {!g.chosen && (() => {
+                              const p = pricesOf(g.options);
+                              if (!p.length) return null;
+                              return (
+                                <span className="ml-auto text-[13px] font-bold text-[#2F3A4D]">
+                                  <span className="sr-only">Cost </span>{moneyRange({ min: Math.min(...p), max: Math.max(...p) })}
+                                </span>
+                              );
+                            })()}
+                            {g.chosen && (
+                              <button
+                                type="button"
+                                aria-expanded={showAll}
+                                onClick={() => setGroupOpen(openKey, !showAll)}
+                                className="ml-auto rounded-lg px-2 py-1 text-[13px] font-bold text-[#1D5FD6] hover:bg-white"
+                              >
+                                {showAll ? "Hide other options" : plural(n - 1, "other option", "other options")}
+                              </button>
+                            )}
+                          </div>
+                          {shown.map((x) => (
+                            <React.Fragment key={String(x.id)}>
+                              {target?.beforeId === String(x.id) && dropLine}
+                              <ActionCard
+                                it={x}
+                                selected={sel === x.id}
+                                dragging={drag?.id === x.id}
+                                onOpen={openAction}
+                                onGripDown={gripDown}
+                                choice={!g.chosen ? "open" : x.chosen ? "chosen" : "other"}
+                                onChoose={chooseStable}
+                              />
+                            </React.Fragment>
+                          ))}
+                          {showAll && (
+                            <button
+                              type="button"
+                              onClick={() => addAlternative(row.rep.id)}
+                              className="inline-flex h-[26px] items-center gap-1 rounded-full border border-dashed border-[#9FD3C9] bg-white px-3 text-[13px] font-bold leading-none text-[#0E6E66] hover:border-solid hover:border-[#0E6E66]"
+                            >
+                              <IconPlus className="h-3 w-3" />Add option
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -1394,6 +1725,15 @@ export default function TripPlanner({
           onMoveDay={moveToDay}
           onDelete={deleteAction} 
           onClose={closePanel}
+          option={(() => {
+            const g = selected.it.group ? groupsOf(days[selected.d].items).get(selected.it.group) : undefined;
+            if (!g) return null;
+            return { index: g.options.findIndex((x) => x.id === selected.it.id) + 1, count: g.options.length, decided: !!g.chosen };
+          })()}
+          onAddAlternative={addAlternative}
+          onChoose={chooseOption}
+          onClearChoice={clearChoice}
+          onLeaveGroup={leaveGroup}
         />
       )}
 

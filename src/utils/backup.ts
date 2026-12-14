@@ -88,6 +88,8 @@ function normalizeTrip(raw: unknown): Trip | null {
                 duration: str(s.duration),
                 travelNext: str(s.travelNext),
                 notes: str(s.notes),
+                group: num(s.group, 0),
+                chosen: s.chosen === true,
             };
         }),
         checklist: list(t.checklist).map((rawItem, i) => {

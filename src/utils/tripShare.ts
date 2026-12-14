@@ -13,7 +13,8 @@ import { getSubtypes } from "@/lib/config";
  *   [meta, stops, checklist, notes]
  *   meta      = [title, destination, dateFrom, dateTo, travelers, status#, rating]
  *   stop      = [day, type#, subtype# | subtype, time, name, address, toMap,
- *                details, link, budget, duration, travelNext, notes]
+ *                details, link, budget, duration, travelNext, notes,
+ *                group, chosen 1]   (group 0 / not chosen = dropped)
  *   checklist = [text, checked 1|0, category]
  *   note      = [title, body, pin 1|0]
  * "#" = index into the lists below. Trailing empty values are dropped, and ids
@@ -74,6 +75,8 @@ const packV2 = (trip: Trip): Packed => [
             x.duration,
             x.travelNext,
             x.notes,
+            x.group || "",     // alternatives: 0 travels as nothing
+            x.chosen ? 1 : "",
         ]);
     }),
 
@@ -124,6 +127,8 @@ const unpackV2 = (data: unknown): Trip | null => {
                 duration: str(x[10]),
                 travelNext: str(x[11]),
                 notes: str(x[12]),
+                group: typeof x[13] === "number" ? x[13] : 0,
+                chosen: x[14] === 1,
             };
         }),
 
@@ -229,6 +234,8 @@ const unpackV1 = (data: any): Trip => ({
             duration: x.du,
             travelNext: x.tn,
             notes: x.no,
+            group: 0,
+            chosen: false,
         })) ?? [],
     checklist:
         data.c?.map((x: any) => ({ id: x.i, text: x.t, checked: !!x.ch, category: x.ca })) ?? [],

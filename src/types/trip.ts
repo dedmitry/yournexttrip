@@ -37,6 +37,13 @@ export type TripStop = {
     duration: string;
     travelNext: string;
     notes: string;
+    /**
+     * Alternatives: stops on the same day with the same non-zero group are
+     * "choose one" options. 0 = an ordinary stop.
+     */
+    group: number;
+    /** The option picked in its group. At most one per group; none = undecided. */
+    chosen: boolean;
 };
 
 export const initialTripStop: TripStop = {
@@ -54,6 +61,8 @@ export const initialTripStop: TripStop = {
     duration: "",
     travelNext: "", 
     notes: "",
+    group: 0,
+    chosen: false,
 };
 
 export type CheckItem = { 

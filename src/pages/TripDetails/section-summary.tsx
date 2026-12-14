@@ -6,7 +6,7 @@ import CountryFlags from "@/components/CountryFlags";
 
 import { Trip, TripTab } from "@/types/trip";
 
-import { tripTripRange, calculateTripDays, totalTripBudget, formatBudget, plural } from "@/utils/tripSummary";
+import { tripTripRange, calculateTripDays, budgetRange, formatBudgetRange, plural } from "@/utils/tripSummary";
 
 
 export default function TripHeaderCard({ 
@@ -50,7 +50,7 @@ const rate = (n: number) => {
 
     
     const tripDays = calculateTripDays(trip.meta.dateFrom, trip.meta.dateTo);
-    const totalBudget = totalTripBudget(trip.stops);
+    const budget = formatBudgetRange(budgetRange(trip.stops));
 
 
     const TABS = [
@@ -63,7 +63,7 @@ const rate = (n: number) => {
         { icon: IconCalendar, label: "From – to", value: tripTripRange(trip.meta.dateFrom, trip.meta.dateTo) },
         { icon: IconSun, label: "Days", value: plural(tripDays ?? 0, "day", "days") },
         { icon: IconPeople, label: "Travelers", value: plural(trip.meta.travelers, "traveler", "travelers") },
-        { icon: IconWallet, label: "Budget", value: formatBudget(totalBudget) },
+        { icon: IconWallet, label: "Budget", value: budget },
     ];
 
 

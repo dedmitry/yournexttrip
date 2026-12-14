@@ -18,7 +18,7 @@ import InstallBanner from "@/components/InstallBanner";
 import { Trip } from "@/types/trip";
 
 import { exportBackup, importBackup, BackupError } from "@/utils/backup";
-import { tripTripRange, calculateTripDays, totalTripBudget, countTripStops, formatBudget, plural, getTripStatus } from "@/utils/tripSummary";
+import { tripTripRange, calculateTripDays, budgetRange, formatBudgetRange, countTripStops, plural, getTripStatus } from "@/utils/tripSummary";
 import { saveTrip, getAllTrips, editTrip, deleteTrip as deleteTripDB } from "@utils/storage";
 
 import { STATUS_CONFIG } from "@lib/config";
@@ -57,7 +57,7 @@ const Item = memo(function Item({
 
     const tripDays = calculateTripDays(trip.meta.dateFrom, trip.meta.dateTo);
     const tripStats = countTripStops(trip.stops);
-    const totalBudget = totalTripBudget(trip.stops);
+    const budget = formatBudgetRange(budgetRange(trip.stops));
 
 
     return (
@@ -132,7 +132,7 @@ const Item = memo(function Item({
                     <Fact icon={IconCalendar} srLabel="Dates">{tripTripRange(trip.meta.dateFrom, trip.meta.dateTo)}</Fact>
                     <Fact icon={IconSun}>{plural(tripDays ?? 0, "day", "days")}</Fact>
                     <Fact icon={IconPeople}>{plural(trip.meta.travelers, "traveler", "travelers")}</Fact>
-                    <Fact icon={IconWallet} srLabel="Budget">{formatBudget(totalBudget)}</Fact>
+                    <Fact icon={IconWallet} srLabel="Budget">{budget}</Fact>
                 </ul>
             </div>
         
