@@ -15,7 +15,7 @@ export default function NotFound() {
   usePageMeta({ title: "Page not found", noindex: true });
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F4F6FA] font-['system-ui',_'Segoe_UI',_sans-serif]">
+    <div className="flex min-h-screen supports-[min-height:100dvh]:min-h-[100dvh] flex-col bg-[#F4F6FA] font-['system-ui',_'Segoe_UI',_sans-serif]">
         <style>{`
             @keyframes fadeUp {
                 from {

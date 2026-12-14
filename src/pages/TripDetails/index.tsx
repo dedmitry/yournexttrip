@@ -255,7 +255,7 @@ export default function TripDetail() {
     }
 
     return (
-        <div className="flex min-h-screen min-h-[100dvh] flex-col bg-[#F4F6FA] font-['Schibsted_Grotesk',_'Segoe_UI',_system-ui,_sans-serif] text-[#111827] antialiased">
+        <div className="flex min-h-screen supports-[min-height:100dvh]:min-h-[100dvh] flex-col bg-[#F4F6FA] font-['Schibsted_Grotesk',_'Segoe_UI',_system-ui,_sans-serif] text-[#111827] antialiased">
             <Header />
 
             <div className="mx-auto w-full max-w-[1240px] px-3 pt-3 empty:hidden sm:px-6 sm:pt-5">

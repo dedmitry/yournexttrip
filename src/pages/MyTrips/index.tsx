@@ -326,7 +326,7 @@ export default function MyTrips() {
 
     return (
         <div className="
-            flex min-h-screen min-h-[100dvh] flex-col 
+            flex min-h-screen supports-[min-height:100dvh]:min-h-[100dvh] flex-col 
             bg-[#F4F6FA] 
             font-['Schibsted_Grotesk',_'Segoe_UI',_system-ui,_sans-serif] text-[#111827] antialiased
         ">

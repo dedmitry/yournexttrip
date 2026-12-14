@@ -383,7 +383,7 @@ export default function LandingPage({
 }) {
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F4F6FA] font-['Schibsted_Grotesk',ui-sans-serif,system-ui,sans-serif] text-[#111827] antialiased">
+    <div className="flex min-h-screen supports-[min-height:100dvh]:min-h-[100dvh] flex-col bg-[#F4F6FA] font-['Schibsted_Grotesk',ui-sans-serif,system-ui,sans-serif] text-[#111827] antialiased">
       <Header />
       <main>
         <Hero onComplete={onComplete} />
